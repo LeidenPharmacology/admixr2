@@ -8,6 +8,9 @@
   passes through, and a band may be an `et()` table or a function returning one.
 * **Dosing phases combine like event tables**: `c(iv, oral)` in sequence,
   `rbind()` by time. Put a `doseBands()` first, or rxode2 drops the bands.
+  When the phases have different cut points, `print()` notes that the table
+  is split at all of them. A phase's `time` is relative to the end of the
+  previous phase, as in `rxode2::etSeq()`.
 * **A dose rule prints as each band's event table**, with an unset `cmt` shown as
   the model's default compartment.
 * **`admStudy()` warns about a step or cap in a dose rule**, naming where, and

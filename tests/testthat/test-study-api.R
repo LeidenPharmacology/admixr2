@@ -1865,3 +1865,16 @@ test_that(".admDoseRoughAlong tells a step from a kink from a smooth curve", {
   expect_lt(abs(k$at - 60), x[2] - x[1] + 1e-8)
   expect_null(along(x, c(NA, 2 * x[-1])))
 })
+
+test_that("print() of combined doseBands explains split bands (#171)", {
+  iv   <- doseBands(CRCL, breaks = c(25, 50, 70), amt = c(1, 2, 3, 4), cmt = "centr", ii = 24, addl = 4)
+  oral <- doseBands(CRCL, breaks = c(25, 40, 60), amt = c(5, 6, 7, 8), cmt = "depot", ii = 24, addl = 4)
+  expect_output(print(c(iv, oral)), "different cut points.*25, 40, 50, 60, 70")
+  # the split bands keep each phase's own dose
+  out <- utils::capture.output(print(c(iv, oral)))
+  expect_true(any(grepl("40 to < 50", out)))
+  # identical cut points, or a single object: no note
+  expect_false(any(grepl("different cut points",
+                         utils::capture.output(print(c(iv, iv))))))
+  expect_false(any(grepl("different cut points", utils::capture.output(print(iv)))))
+})
