@@ -26,7 +26,8 @@
 #' **Phases** (5 days IV, then 16 days oral) are one `doseBands()` per phase,
 #' combined exactly as rxode2 combines event tables: `c(iv, oral)` (or
 #' `seq(iv, oral)`) runs one after the other per band, through
-#' [rxode2::etSeq()], so the oral phase starts where the IV phase ends;
+#' [rxode2::etSeq()], so the oral phase starts where the IV phase ends
+#' (a `time` given to the oral phase counts from that point, not from 0);
 #' `rbind(a, b)` merges them by time, through [rxode2::etRbind()]. The phases
 #' may use different cut points (each band takes the doses of the phase band it
 #' falls in) but must band on the same covariate. An `et()` table among them is
@@ -331,7 +332,12 @@ rbind.admDoseBands <- function(..., deparse.level = 1)
 
 # The banded covariate and the cut points of one part of a combination; a
 # fixed phase or a wait has none.
-.admDoseCovOf <- function(p) if (inherits(p, "admDoseBands")) p[["covariate"]]
+.admDoseLeaves <- function(d) {
+  if (is.null(d[["parts"]])) return(if (isTRUE(d[["fixed"]])) list() else list(d))
+  unlist(lapply(d[["parts"]], function(p)
+    if (inherits(p, "admDoseBands")) .admDoseLeaves(p)), recursive = FALSE)
+}
+.admDoseCovOf <- function(p)if (inherits(p, "admDoseBands")) p[["covariate"]]
 .admDoseBreaksOf <- function(p)
   if (inherits(p, "admDoseBands")) p[["breaks"]] else numeric(0)
 
@@ -394,6 +400,15 @@ print.admDoseBands <- function(x, ...) {
   cat("Dosing by ", x[["covariate"]], " band:\n", sep = "")
   tab <- .admDoseTable(x)
   print(tab, row.names = FALSE, right = FALSE)
+  # phases with different cut points are shown on the merged cut points, so a
+  # band can be a slice of a phase's own band; say so rather than let it look
+  # like a band nobody defined
+  own <- unique(lapply(.admDoseLeaves(x), function(p) p[["breaks"]]))
+  if (length(own) > 1L)
+    cat("Note: the phases have different cut points, so the table is split at all of them (",
+        paste(format(x[["breaks"]]), collapse = ", "),
+        ").\n      A split row repeats the dose each phase gives over that range; it is not a new dosing rule.\n",
+        sep = "")
   if (any(tab == "?"))
     cat("? : set by that band's function, which returns its own et(); print()",
         "of the study shows it at the population's medians\n")
