@@ -370,9 +370,10 @@ admPopulation <- function(..., cor = NULL, dist = c("lnorm", "normal"),
 #' @param by Covariate the paper reports results SEPARATELY by, e.g.
 #'   `by = "SEX"`. Expands a published model into one study per level; digitised
 #'   subgroup profiles must be supplied as separate studies.
-#' @param strata_nodes Quadrature resolution for a conditional CONTINUOUS
-#'   covariate, i.e. how many nodes it is cut into. Default 9. Raise it for
-#'   precision, at a multiplicative cost: a source conditional on two continuous
+#' @param strata_nodes Quadrature resolution for a CONTINUOUS covariate the
+#'   source carries within-study information on, i.e. how many nodes it is cut
+#'   into. Default 9. Raise it for precision, at a multiplicative cost: a source
+#'   cut on two continuous
 #'   covariates becomes `strata_nodes^2` studies, and each is solved. Discrete
 #'   covariates are unaffected --- their levels are exact and cost one stratum
 #'   each. Note that the objective VALUE depends on this, so two fits are only
@@ -392,63 +393,96 @@ admPopulation <- function(..., cor = NULL, dist = c("lnorm", "normal"),
 #'   ~1e-08; a truncated one to ~3e-05.
 #' @param range Optional named list giving the covariate span the source
 #'   ENROLLED, e.g. `range = list(WT = c(52, 118))`. The declared distribution
-#'   is truncated to it, whether that covariate ends up conditional (strata are
-#'   then cut from the truncated margin) or marginal (the truncated margin is
-#'   integrated over). Needed when that distribution is
+#'   is truncated to it, whether the source carries within-study information on
+#'   that covariate (strata are then cut from the truncated margin) or not (the
+#'   truncated margin is integrated over). Needed when that distribution is
 #'   wider than the enrolment --- a `mean +/- SD` transcribed from a baseline
 #'   table has tails where nobody was --- and *not* wanted when `population` is
 #'   the patients themselves, since the margins are then fitted to exactly who
 #'   was enrolled and truncating would score the paper against a sub-population
-#'   of its own. An unnamed value is allowed only when the source itself is
-#'   conditional on exactly one covariate --- which covariate an unnamed range
-#'   belongs to is a question about the source, so the answer does not change
-#'   with the model being fitted to it.
+#'   of its own. An unnamed value is allowed only when the source itself carries
+#'   within-study information on exactly one covariate --- which covariate an
+#'   unnamed range belongs to is a question about the source, so the answer does
+#'   not change with the model being fitted to it.
 #' @param label Optional display name; otherwise taken from the argument name in
 #'   [admStudies()].
 #'
-#' @section Conditional and marginal covariates are derived, not declared:
+#' @section Within-study and between-study information is derived, not declared:
 #'
-#' Whether a covariate is **conditional** or **marginal** for a source is a
-#' property of that source's own model, so admixr2 works it out and there is
-#' nothing to set.
+#' What a source can say about a covariate is a property of that source's own
+#' model, so admixr2 works it out and there is nothing to set.
 #'
-#' A covariate is **conditional** when the source's model ESTIMATED its
-#' coefficient. That paper reports a contrast along it, so the source is cut
-#' into nodes and the contrast is carried into the fit. A covariate the model
-#' merely READS is not conditional --- weight at a fixed allometric exponent carries
-#' no fitted effect to recover, and conditioning on it would buy nodes and no
-#' evidence.
+#' A source carries **within-study information** on a covariate when its model
+#' ESTIMATED the covariate's coefficient. That paper reports a contrast along
+#' it, so the source is cut into nodes and the contrast is carried into the
+#' fit. A covariate the model merely READS does not qualify --- weight at a
+#' fixed allometric exponent carries no fitted effect to recover, and cutting
+#' on it would buy nodes and no evidence.
 #'
-#' A covariate is **marginal** when the model did not estimate it. There is no
-#' contrast in that paper to condition on, and splitting it on a covariate its model
-#' never saw would manufacture evidence, so admixr2 integrates over the
-#' population instead. That covers both the covariate the model never mentions
-#' and the one it reads at an asserted coefficient; [print()] names them
-#' separately, because only the second is easy to mistake for conditional.
+#' Any other covariate is **integrated over the source's covariate
+#' distribution**, and its effect is informed by **between-study information**
+#' only, the differences between the populations of the sources. There is no
+#' contrast in that paper to use, and splitting it on a covariate its model
+#' never saw would manufacture evidence. That covers both the covariate the
+#' model never mentions and the one it reads at an asserted coefficient;
+#' [print()] names them separately, because only the second is easy to mistake
+#' for within-study information.
 #'
-#' Which covariates a source is conditional on comes from that source. Which of
-#' them admixr2 has to cut into nodes is narrowed to the ones the **analysis**
-#' model reads, and that narrowing is exact: if the model's prediction does not
-#' move across a source's nodes, the mixture those nodes collapse to is a
-#' sufficient statistic for it, so the objective is unchanged to eight decimal
-#' places while the study count falls. Measured on a source conditional on two
-#' covariates with an analysis model reading one, collapsing the unread one
-#' moved the objective by 0.00004 and collapsing the read one by 73.6.
+#' Which covariates a source carries within-study information on comes from
+#' that source. Which of them admixr2 has to cut into nodes is narrowed to the
+#' ones the **analysis** model reads, and that narrowing is exact: if the
+#' model's prediction does not move across a source's nodes, the mixture those
+#' nodes collapse to is a sufficient statistic for it, so the objective is
+#' unchanged to eight decimal places while the study count falls. Measured on a
+#' source with within-study information on two covariates and an analysis model
+#' reading one, collapsing the unread one moved the objective by 0.00004 and
+#' collapsing the read one by 73.6.
 #'
 #' This matters and is why it is not left to the caller: a covariate every
-#' source marginalises is not identified against a random effect on the same
-#' parameter. Measured over 720 replicates, coverage was 0.933 with one source
-#' conditional and 0.925 with all of them conditional, against **0.817 with
-#' none**.
+#' source integrates over is not identified against a random effect on the same
+#' parameter. Measured over 720 replicates, coverage was 0.933 with
+#' within-study information in one source and 0.925 with it in all of them,
+#' against **0.817 with none**.
 #'
 #' A source given as digitised `E`/`V` has no model to derive from and is
-#' marginal over whatever it declares. Use one `admStudy(..., at = ...)` per
+#' integrated over whatever it declares. Use one `admStudy(..., at = ...)` per
 #' reported subgroup to enter a paper that published by subgroup.
 #'
 #' `stratify` was removed; [covStrata()] still takes it for working with a
 #' covariate distribution directly. `strata_nodes` and `range` remain: the
 #' first is a precision setting and the second is a fact about the source,
-#' neither of which is a statement about which covariates are conditional.
+#' neither of which is a statement about what a source informs.
+#'
+#' @section Dependence between covariates for a source given as a model:
+#'
+#' A source's moments are generated from its own model, so they hold the
+#' dependence between covariates that the model can express and no more. A
+#' covariate the model omits sits in a random effect, which is independent of
+#' the covariates in the model. For such a source admixr2 sets a declared
+#' correlation with the omitted covariate to zero unless the source's model
+#' carries it. The model carries it through an ESTIMATED coefficient of the
+#' other covariate on the parameter the omitted one acts on. When both
+#' covariates are omitted, it carries it when they act on the same parameter,
+#' or on parameters whose random effects the model's `omega` joins.
+#'
+#' Measured over 81 replicates with a declared correlation of 0.45 between
+#' weight and creatinine clearance, for sources whose model estimates
+#' clearance on creatinine clearance and omits weight on volume: the weight
+#' exponent was biased by -27% with the declared correlation and by -1% with
+#' it set to zero.
+#'
+#' Where a covariate acts is read from the analysis model, so this is decided
+#' in the fit, which reports each correlation it set to zero.
+#' `print(studies, model = )` shows the same beforehand. The two models are
+#' matched by the names of their parameters, so write a parameter the same way
+#' in both. A correlation is left as declared, with a warning, when this cannot
+#' be decided: the covariate acts on a parameter the source's model does not
+#' have with a random effect, the source's model carries the dependence for
+#' some parameters only, or a model reads one of the covariates inside a
+#' branch. It is also left as declared, without a warning, when the source's
+#' `range` or dose rule conditions on one of the two covariates, because that
+#' correlation says who was enrolled. Digitised sources are not affected: data
+#' hold the dependence.
 #'
 #' @return An `admStudy` object.
 #' @seealso [admStudies()] to collect several, [admPopulation()] for the
@@ -483,7 +517,7 @@ admStudy <- function(model = NULL, est = NULL,
   # callers and a deliberately uncut reference fit set it; an `admStudy`
   # object carries the model the derivation reads instead. It used to be
   # carried as a hardcoded NULL, which made every reader of it on this object
-  # -- print()'s "conditional on nothing" line among them -- unreachable code that
+  # -- print()'s "within-study information on nothing" line among them -- unreachable code that
   # looked live.
   # Record the supplied spread before deriving V or replacing sd from sem.
   .from_spread <- is.null(V) && (!is.null(sd) || !is.null(sem))
@@ -865,9 +899,9 @@ print.admStudy <- function(x, ...) {
       marg <- setdiff(pn, cvs)
       if (length(marg))
         cat("            ", paste(marg, collapse = ", "),
-            " not in this model -> marginalised (no contrast from this source)\n",
-            sep = "")
-      # READ AT AN ASSERTED COEFFICIENT is the other way to be marginal, and
+            " not in this model -> integrated over this source's distribution",
+            " (between-study information only)\n", sep = "")
+      # READ AT AN ASSERTED COEFFICIENT is the other way to be integrated over, and
       # the one a reader would otherwise have to work out: the model does
       # mention the covariate, so the line above says nothing about it.
       #
@@ -881,20 +915,21 @@ print.admStudy <- function(x, ...) {
       .fx <- setdiff(intersect(pn, cvs), c(.bn, x$by %||% character(0)))
       if (length(.fx))
         cat("            ", paste(.fx, collapse = ", "),
-            " read at an asserted coefficient -> marginalised (no fitted ",
-            "effect to recover)\n", sep = "")
+            " read at an asserted coefficient -> integrated over this source's",
+            " distribution (no fitted effect to recover)\n", sep = "")
     }
   }
   if (!is.null(x$at)) cat("  pinned at ",
     paste(sprintf("%s = %s", names(x$at), unlist(x$at)), collapse = ", "), "\n")
   if (!is.null(x$by))       cat("  reported by", x$by, "-> one study per level\n")
-  if (length(.bn)) cat("  conditional on ", paste(.bn, collapse = ", "), "\n")
-  # ...and NOT "conditional on nothing" for a `by` source either: `by` is how
-  # this source reports a covariate contrast, so the sentence is both false and
-  # a contradiction of the line printed just above it.
+  if (length(.bn))
+    cat("  within-study information on ", paste(.bn, collapse = ", "), "\n")
+  # ...and NOT "on nothing" for a `by` source either: `by` is how this source
+  # reports a covariate contrast, so the sentence is both false and a
+  # contradiction of the line printed just above it.
   else if (!is.null(x$ui) && !is.null(x$population) && is.null(x$by))
-    cat("  conditional on  nothing -- this model estimated no coefficient for a ",
-        "covariate this source describes\n", sep = "")
+    cat("  within-study information on  nothing -- this model estimated no ",
+        "coefficient for a covariate this source describes\n", sep = "")
   invisible(x)
 }
 
@@ -907,7 +942,10 @@ print.admStudy <- function(x, ...) {
 #' Nothing is generated here either. The studies are materialised once, inside
 #' the fit, so the whole specification stays cheap to build and inspect.
 #'
-#' @param ... [admStudy()] objects, optionally named.
+#' `print()` lists the studies, what each can say about every covariate, and
+#' what the set as a whole identifies.
+#'
+#' @param ... [admStudy()] objects, optionally named. Not used by `print()`.
 #' @return An `admStudies` object, to pass as `studies` to any of
 #'   [admControl()], [adghControl()], [adfoControl()] or [adirmcControl()].
 #' @seealso [admStudy()], [admPopulation()].
@@ -943,8 +981,14 @@ admStudies <- function(...) {
   structure(stats::setNames(a, nms), class = "admStudies")
 }
 
+#' @rdname admStudies
+#' @param x An `admStudies` object.
+#' @param model Optional analysis model, as passed to `nlmixr2()`. With it
+#'   `print()` also lists, for every source given as a model, the declared
+#'   correlations with a covariate that source's model omits and whether the
+#'   fit will use them --- see the section on dependence in [admStudy()].
 #' @export
-print.admStudies <- function(x, ...) {
+print.admStudies <- function(x, model = NULL, ...) {
   .pub  <- function(s) !is.null(s$ui) && !isTRUE(s$simulated)
   n_src <- sum(vapply(x, .pub, logical(1)))
   n_sim <- sum(vapply(x, function(s) isTRUE(s$simulated), logical(1)))
@@ -966,9 +1010,9 @@ print.admStudies <- function(x, ...) {
   # Identifiability is a property of the complete study set.
   role <- function(s, cv) {
     cond <- .admStudyBandNames(s)
-    if (cv %in% c(names(s[["at"]]), as.character(s[["by"]]))) "conditioned"
-    else if (cv %in% cond)                                    "conditional"
-    else if (cv %in% .admCovSpecNames(s[["population"]]))     "marginal"
+    if (cv %in% c(names(s[["at"]]), as.character(s[["by"]]))) "pinned"
+    else if (cv %in% cond)                                    "within"
+    else if (cv %in% .admCovSpecNames(s[["population"]]))     "between"
     else                                                      "-"
   }
   allcov <- unique(unlist(lapply(x, function(s)
@@ -982,7 +1026,7 @@ covariate      ",
     flat <- character(0); fit_by <- character(0)
     for (cv in allcov) {
       r <- vapply(x, role, character(1), cv = cv)
-      if (all(r %in% c("marginal", "-"))) {
+      if (all(r %in% c("between", "-"))) {
         flat <- c(flat, cv)
         if (any(vapply(x, function(s)
               length(.admCovCoefThetas(s$ui, cv, s[["population"]])) > 0L,
@@ -993,34 +1037,92 @@ covariate      ",
           "
 ", sep = "")
     }
+    cat("  within: the source's model estimated its effect (within-study",
+        " information)
+  between: integrated over the source's covariate",
+        " distribution (between-study information only)
+  pinned: held at",
+        " a value by `at` or `by`
+", sep = "")
     if (length(flat))
       cat("
 NOTE: ", paste(sQuote(flat), collapse = ", "),
           if (length(flat) == 1L)
-            " is marginal in every source, so its effect is identified ONLY"
+            " is informed by between-study information only, so its effect is"
           else
-            " are marginal in every source, so their effects are identified ONLY",
-          " by the contrast BETWEEN sources -- no source",
-          " carries a within-source contrast to separate it from a random",
+            " are informed by between-study information only, so their effects are",
+          " identified ONLY by the differences BETWEEN sources -- no source",
+          " carries within-study information to separate it from a random",
           " effect on the same parameter. Legitimate when the sources really",
           " do differ; a flat ridge when they do not, and a flat ridge",
           " converges to a confident wrong number rather than failing.",
-          # Conditioning is derived, so there is nothing for the caller to set --
-          # this reports what the derivation found rather than suggesting a
-          # flag. A source that FITTED the covariate is conditional on it already.
+          # This is derived, so there is nothing for the caller to set -- it
+          # reports what the derivation found rather than suggesting a flag. A
+          # source that FITTED the covariate carries within-study information.
           if (length(fit_by))
             paste0(" ", sQuote(fit_by[1L]),
-                   " did fit it, so that source is conditional on it and the",
-                   " contrast is carried; this warns because the others are",
+                   " did fit it, so that source carries within-study",
+                   " information on it; this warns because the others do",
                    " not.")
           else
             paste0(" No source fitted ",
                    if (length(flat) == 1L) "it" else "any of them",
-                   ", so conditioning is not available and this is the",
-                   " between-source contrast and nothing more."),
+                   ", so there is no within-study information and the effect",
+                   " rests on the differences between sources and nothing",
+                   " more."),
           "
 ", sep = "")
   }
+  # Dependence of an omitted covariate, which only the analysis model can
+  # settle: it is the one model that says where that covariate acts.
+  .mdl <- if (is.null(model)) NULL
+          else tryCatch(suppressMessages(rxode2::rxode2(model)),
+                        error = function(e) NULL)
+  if (!is.null(model) && is.null(.mdl))
+    cat("
+NOTE: `model` could not be read as a model, so the dependence",
+        " between covariates is not shown.
+", sep = "")
+  if (!is.null(.mdl)) {
+    .deps <- Filter(Negate(is.null), lapply(x, function(s)
+      tryCatch(.admSourceDependence(s, .mdl)$pairs, error = function(e) NULL)))
+    .ln <- c(
+      if (length(.d <- .admDepLines(.deps, "dropped")))
+        paste0("  set to zero  ", .d),
+      if (length(.d <- .admDepLines(.deps, "carried")))
+        paste0("  used         ", .d),
+      if (length(.d <- .admDepLines(.deps, "declared", why = TRUE)))
+        paste0("  used         ", .d),
+      if (length(.d <- .admDepLines(.deps, "kept", why = TRUE)))
+        paste0("  UNDECIDED    ", .d))
+    if (length(.ln))
+      cat("
+declared correlation with a covariate the source's model omits
+",
+          paste(.ln, collapse = "
+"), "
+", sep = "")
+    if (any(vapply(.deps, function(p) any(p$action == "kept"), logical(1))))
+      cat("  An undecided correlation is used as declared. If the source's",
+          " model does not carry it, set it to zero in that source's",
+          " `population`.
+", sep = "")
+  } else if (is.null(model) && any(vapply(x, function(s) {
+    if (is.null(s$ui)) return(FALSE)
+    R <- tryCatch(.admCovDistCanon(s[["population"]])[["latentR"]],
+                  error = function(e) NULL)
+    pn <- .admCovSpecNames(s[["population"]])
+    if (is.null(R) || !identical(dim(R), c(length(pn), length(pn))))
+      return(FALSE)
+    # a covariate this model omits that is itself correlated with another
+    om <- which(!pn %in% .admAllCovs(s$ui))
+    any(vapply(om, function(i) any(abs(R[i, -i]) > 1e-12), logical(1)))
+  }, logical(1))))
+    cat("
+A source's model omits a correlated covariate. Whether its declared",
+        " correlations are used depends on the analysis model:",
+        " print(studies, model = <analysis model>) shows it.
+", sep = "")
   src <- names(x)[vapply(x, .pub, logical(1))]
   if (length(src))
     cat("
@@ -1070,6 +1172,7 @@ print() a single study to check its transcription.
   # records the parent for the first only, so a `by` source's model was
   # reachable under no name -- see .admCovSrcBySource().
   .spec <- NULL; .iov_post <- NULL
+  .deps <- list()
   add <- function(nm, value) {
     if (nm %in% names(out))
       stop("admixr2: materialising the studies produced duplicate name ",
@@ -1119,6 +1222,13 @@ print() a single study to check its transcription.
       if (!is.null(s[["at"]]))         g[["cov"]]      <- s[["at"]]
       add(nm, g)
       next
+    }
+    # The dependence this source's model carries, decided before anything reads
+    # the population: every expansion below conditions on it.
+    .dep <- .admSourceDependence(s, analysis_ui)
+    if (!is.null(.dep)) {
+      s[["population"]] <- .dep$population
+      .deps[[nm]] <- .dep$pairs
     }
     # Use exact indexing: `$cov` would partially match `cov_dist`.
     sp <- list(times = s$times, ev = ev, n = s$n)
@@ -1326,6 +1436,7 @@ print() a single study to check its transcription.
                  control = datagenControl(method = "gh"))
     for (k in names(g)) add(k, g[[k]])
   }
+  .admDepReport(.deps)
   out
 }
 

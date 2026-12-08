@@ -800,6 +800,11 @@ head.paged_df <- function(x, n = 6L, ...) {
     ggplot2::scale_shape_manual(
       values = c(marginal = 16L, conditional = 18L), name = NULL,
       breaks = intersect(c("marginal", "conditional"), kinds),
+      # The values are internal; these are the words a reader sees. A function
+      # of the breaks, since a figure may hold one kind only, or none.
+      labels = function(b) unname(c(
+        marginal = "integrated over its distribution",
+        conditional = "at a covariate value")[b]),
       guide = ggplot2::guide_legend(order = 2L)),
     .admPanelTheme())
 
@@ -1619,8 +1624,9 @@ head.paged_df <- function(x, n = 6L, ...) {
       x = "Covariate value", y = "Parameter value",
       subtitle = paste("black dotted, open squares: the ESTIMATED effect",
                        " |  coloured: each source's own published model",
-                       "\nCONDITIONAL: its own regression over the range it",
-                       "covers  |  MARGINAL: a whisker, 10th-90th over",
+                       "\nAT A COVARIATE VALUE: with the source's own",
+                       "regression over the range it covers  |  INTEGRATED",
+                       "OVER ITS DISTRIBUTION: a whisker, 10th-90th over",
                        "2.5th-97.5th"))
   # Styling comes from .admCovPanelStyle(), added with the marks above. A fit
   # with no marks at all still needs it.
@@ -1831,7 +1837,7 @@ head.paged_df <- function(x, n = 6L, ...) {
 #'
 #' `obs_sd` and `pred_sd` are the SD of **one observation across subjects** --
 #' not between-subject variability. They carry BSV, residual error, and,
-#' wherever a study marginalises a covariate, the spread that covariate
+#' wherever a study integrates over a covariate, the spread that covariate
 #' induces. `struct_sd` is the same quantity **before** residual error is
 #' composed on, so `pred_sd - struct_sd` is what sigma contributes: a predicted
 #' spread that misses the observed one can then be attributed. `struct_sd` is
@@ -1843,12 +1849,12 @@ head.paged_df <- function(x, n = 6L, ...) {
 #' @section Sources and strata:
 #'
 #' `stratify` cuts a source into one study per covariate level, because a
-#' covariate a study marginalises over is not identified against a random
+#' covariate a study integrates over is not identified against a random
 #' effect on the same parameter. Those strata are the unit of the likelihood,
 #' not a unit a reader recognises, so `by = "source"` (the default) puts them
 #' back together: the mean is the n-weighted mean, and the variance is the law
 #' of total variance -- within plus **between**, the between term being the
-#' covariate effect conditioning created.
+#' covariate effect the cut created.
 #'
 #' `by = "stratum"` returns them separately, which is what you want when the
 #' between-level contrast is the thing you are looking at.
@@ -1856,8 +1862,8 @@ head.paged_df <- function(x, n = 6L, ...) {
 #' @param fit An `admFit` object.
 #' @param n_sim,seed Simulation size and seed for the predicted moments.
 #'   Defaults to the fit's own.
-#' @param by `"source"` to collapse a conditional source back together, `"stratum"`
-#'   to keep its strata apart.
+#' @param by `"source"` to collapse a source that was cut into strata back
+#'   together, `"stratum"` to keep its strata apart.
 #'
 #' @return A data frame with one row per study and observation time.
 #'
@@ -1965,14 +1971,16 @@ admMoments <- function(fit, n_sim = NULL, seed = 1L,
 #' relation tying them together is wrong. That contrast is what `"covariate"`
 #' draws.
 #'
-#' @section Marginal and conditioned sources:
+#' @section Sources integrated over a covariate and sources at a value:
 #' Both panels distinguish how each study enters a covariate, because the two
 #' are different statements about the source rather than degrees of the same
-#' one. A **marginalised** covariate -- one the estimator integrates over a
-#' declared distribution -- is drawn as a round point at the study's median with
+#' one. A covariate the study is **integrated over** -- the estimator
+#' integrates over its declared distribution -- is drawn as a round point at
+#' the study's median with
 #' a 10th-90th percentile bar and a 2.5th-97.5th whisker: the source constrains
 #' the effect through the spread it induces, and the whole span is what it
-#' speaks for. A **conditional** covariate -- cut into nodes, or `at` or `by`, so the model
+#' speaks for. A covariate the study is **at a value** of -- cut into nodes, or
+#' `at` or `by`, so the model
 #' is solved at one value -- is drawn as a diamond at that value with no spread,
 #' because it has none; what that source reports along it is a relationship,
 #' drawn as its own regression over the range it covers.

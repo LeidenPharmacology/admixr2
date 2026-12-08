@@ -261,25 +261,28 @@ A study is a transcription of what a paper reports: its **model at its published
 values**, and the **population it enrolled**. Note the difference between the
 three sources, because it is the distinction the whole method turns on:
 
-* `normal` and `moderate` estimated no renal effect, so `CRCL` is **marginal**
-  for them: they describe the patients they enrolled and admixr2 integrates
-  over that. There is no contrast in either paper to condition on, and splitting
-  one on a covariate its model never saw would manufacture evidence.
-* `mild` **does** estimate it, so `CRCL` is **conditional** for that source and
-  the paper can be read at values of it.
+* `normal` and `moderate` estimated no renal effect, so `CRCL` is **integrated
+  over their covariate distribution**: they describe the patients they enrolled
+  and admixr2 integrates over that. They inform the renal effect through
+  **between-study information** only. There is no contrast in either paper to
+  use, and splitting one on a covariate its model never saw would manufacture
+  evidence.
+* `mild` **does** estimate it, so that source carries **within-study
+  information** on `CRCL` and the paper can be read at values of it.
 
 None of that is declared. admixr2 reads each source's own model and works it
 out, which is why all three calls above are identical.
 
 The test is ESTIMATED, not merely read. All three models carry weight, two of
 them at the conventional fixed exponent `(WT/70)^0.75` --- and a fixed exponent
-is an assumption rather than a finding, so for those two `WT` is marginal too.
-Only `moderate`, which fitted its own exponent, is conditional on it. All three
-fitted a sex effect, so all three are conditional on sex. Conditioning is not
-cosmetic: a covariate every study marginalises over is not identified against a
-random effect on the same parameter, and over 720 replicates the
-likelihood-ratio test was sized **0.125** against a nominal 0.05 with nothing
-conditional, **0.058** with all three.
+is an assumption rather than a finding, so those two are integrated over `WT`
+too. Only `moderate`, which fitted its own exponent, carries within-study
+information on it. All three fitted a sex effect, so all three carry
+within-study information on sex. This is not cosmetic: a covariate every study
+integrates over is not identified against a random effect on the same
+parameter, and over 720 replicates the likelihood-ratio test was sized
+**0.125** against a nominal 0.05 with no within-study information, **0.058**
+with it in all three.
 
 
 ```{r datagen}
@@ -310,9 +313,9 @@ moderate_study <- admStudy(
   times      = TIMES)
 
 # IDENTICAL CALL, different consequence. Khan's model uses renal function and
-# the other two never mention it, so renal function is CONDITIONAL for this
-# source and MARGINAL for them -- and admixr2 reads that off the models. There
-# is nothing here to say it with.
+# the other two never mention it, so this source carries WITHIN-STUDY
+# information on renal function and the other two are INTEGRATED OVER it -- and
+# admixr2 reads that off the models. There is nothing here to say it with.
 mild_study <- admStudy(
   model      = khan_published,
   population = cohorts$mild,
@@ -457,8 +460,9 @@ m_lin <- admMoments(fit_lin, n_sim = 300L)
 ```
 
 Three facets, and only one of them can say anything. `CRCL` separates the
-sources cleanly. `SEX` is conditional, so each source contributes a pair and the grey
-line joining them is the within-source contrast conditioning bought. `WT` is the
+sources cleanly. Every source carries within-study information on `SEX`, so each
+contributes a pair and the grey line joining them is that within-study
+contrast. `WT` is the
 negative case: the three cohorts enrolled median weights of
 `r paste(round(vapply(cohorts[c("moderate", "mild", "normal")], function(c) median(c$WT), 0)), collapse = ", ")`
 kg, so they sit on top of one another and the facet cannot speak to weight

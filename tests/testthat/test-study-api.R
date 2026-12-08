@@ -424,14 +424,17 @@ test_that("print.admStudies flags a covariate no source can identify", {
     admStudy(model = .sa_model, population = coh, dose = 200,
              times = c(1, 4, 12), label = "a"))
   out <- paste(utils::capture.output(print(admStudies(a = s))), collapse = " ")
-  # `.sa_model` ESTIMATES the SEX coefficient, so SEX is conditional. WT is read at a
-  # fixed exponent, and CRCL is declared by the cohort and never mentioned by
-  # the model: both are marginal, for the two different reasons print()
-  # distinguishes, and neither is identified by any source here.
-  expect_match(out, "SEX +conditional")
-  expect_match(out, "WT +marginal")
-  expect_match(out, "CRCL +marginal")
-  expect_match(out, "marginal in every source")
+  # `.sa_model` ESTIMATES the SEX coefficient, so the source carries
+  # within-study information on SEX. WT is read at a fixed exponent, and CRCL
+  # is declared by the cohort and never mentioned by the model: both are
+  # integrated over, for the two different reasons print() distinguishes, and
+  # neither is identified by any source here.
+  expect_match(out, "SEX +within")
+  expect_match(out, "WT +between")
+  expect_match(out, "CRCL +between")
+  expect_match(out, "informed by between-study information only")
+  # the old working names are gone from the printout
+  expect_no_match(out, "conditional|marginal")
   # that a published model carries no standard error is the other silent one:
   # said at transcription time, where the user can still change the design
   bare <- suppressMessages(
@@ -622,7 +625,7 @@ test_that("print() does not misreport a `by =` source", {
     model = .sa_model, n = 200, dose = 200, times = c(1, 4),
     population = pop, by = "SEX")))
   expect_true(any(grepl("reported by SEX", out)))
-  expect_false(any(grepl("conditional on  nothing", out)))
+  expect_false(any(grepl("within-study information on  nothing", out)))
   # WT genuinely IS asserted in `.sa_model` -- a fixed allometric exponent --
   # so that line stays; SEX must not be on it.
   .asserted <- grep("asserted coefficient", out, value = TRUE)
@@ -773,7 +776,7 @@ test_that("conditioning is not a user option any more", {
   out <- capture.output(print(admStudy(model = .sa_model, n = 100, dose = 200,
                                        times = c(1, 4), population = pop,
                                        label = "s")))
-  expect_match(paste(out, collapse = "\n"), "conditional on +SEX")
+  expect_match(paste(out, collapse = "\n"), "within-study information on +SEX")
   expect_match(paste(out, collapse = "\n"), "WT read at an asserted coefficient")
 })
 

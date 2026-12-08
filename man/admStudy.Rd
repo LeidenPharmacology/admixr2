@@ -90,9 +90,10 @@ from \code{population}.}
 \code{by = "SEX"}. Expands a published model into one study per level; digitised
 subgroup profiles must be supplied as separate studies.}
 
-\item{strata_nodes}{Quadrature resolution for a conditional CONTINUOUS
-covariate, i.e. how many nodes it is cut into. Default 9. Raise it for
-precision, at a multiplicative cost: a source conditional on two continuous
+\item{strata_nodes}{Quadrature resolution for a CONTINUOUS covariate the
+source carries within-study information on, i.e. how many nodes it is cut
+into. Default 9. Raise it for precision, at a multiplicative cost: a source
+cut on two continuous
 covariates becomes \code{strata_nodes^2} studies, and each is solved. Discrete
 covariates are unaffected --- their levels are exact and cost one stratum
 each. Note that the objective VALUE depends on this, so two fits are only
@@ -113,17 +114,17 @@ when it cannot. Untruncated margins reproduce the product objective to
 
 \item{range}{Optional named list giving the covariate span the source
 ENROLLED, e.g. \code{range = list(WT = c(52, 118))}. The declared distribution
-is truncated to it, whether that covariate ends up conditional (strata are
-then cut from the truncated margin) or marginal (the truncated margin is
-integrated over). Needed when that distribution is
+is truncated to it, whether the source carries within-study information on
+that covariate (strata are then cut from the truncated margin) or not (the
+truncated margin is integrated over). Needed when that distribution is
 wider than the enrolment --- a \verb{mean +/- SD} transcribed from a baseline
 table has tails where nobody was --- and \emph{not} wanted when \code{population} is
 the patients themselves, since the margins are then fitted to exactly who
 was enrolled and truncating would score the paper against a sub-population
-of its own. An unnamed value is allowed only when the source itself is
-conditional on exactly one covariate --- which covariate an unnamed range
-belongs to is a question about the source, so the answer does not change
-with the model being fitted to it.}
+of its own. An unnamed value is allowed only when the source itself carries
+within-study information on exactly one covariate --- which covariate an
+unnamed range belongs to is a question about the source, so the answer does
+not change with the model being fitted to it.}
 
 \item{label}{Optional display name; otherwise taken from the argument name in
 \code{\link[=admStudies]{admStudies()}}.}
@@ -197,50 +198,85 @@ Nothing is solved here. The study is generated when it reaches the fit, so
 building one is cheap and a mistake surfaces on \code{print()} rather than after a
 long run.
 }
-\section{Conditional and marginal covariates are derived, not declared}{
+\section{Within-study and between-study information is derived, not declared}{
 
 
-Whether a covariate is \strong{conditional} or \strong{marginal} for a source is a
-property of that source's own model, so admixr2 works it out and there is
-nothing to set.
+What a source can say about a covariate is a property of that source's own
+model, so admixr2 works it out and there is nothing to set.
 
-A covariate is \strong{conditional} when the source's model ESTIMATED its
-coefficient. That paper reports a contrast along it, so the source is cut
-into nodes and the contrast is carried into the fit. A covariate the model
-merely READS is not conditional --- weight at a fixed allometric exponent carries
-no fitted effect to recover, and conditioning on it would buy nodes and no
-evidence.
+A source carries \strong{within-study information} on a covariate when its model
+ESTIMATED the covariate's coefficient. That paper reports a contrast along
+it, so the source is cut into nodes and the contrast is carried into the
+fit. A covariate the model merely READS does not qualify --- weight at a
+fixed allometric exponent carries no fitted effect to recover, and cutting
+on it would buy nodes and no evidence.
 
-A covariate is \strong{marginal} when the model did not estimate it. There is no
-contrast in that paper to condition on, and splitting it on a covariate its model
-never saw would manufacture evidence, so admixr2 integrates over the
-population instead. That covers both the covariate the model never mentions
-and the one it reads at an asserted coefficient; \code{\link[=print]{print()}} names them
-separately, because only the second is easy to mistake for conditional.
+Any other covariate is \strong{integrated over the source's covariate
+distribution}, and its effect is informed by \strong{between-study information}
+only, the differences between the populations of the sources. There is no
+contrast in that paper to use, and splitting it on a covariate its model
+never saw would manufacture evidence. That covers both the covariate the
+model never mentions and the one it reads at an asserted coefficient;
+\code{\link[=print]{print()}} names them separately, because only the second is easy to mistake
+for within-study information.
 
-Which covariates a source is conditional on comes from that source. Which of
-them admixr2 has to cut into nodes is narrowed to the ones the \strong{analysis}
-model reads, and that narrowing is exact: if the model's prediction does not
-move across a source's nodes, the mixture those nodes collapse to is a
-sufficient statistic for it, so the objective is unchanged to eight decimal
-places while the study count falls. Measured on a source conditional on two
-covariates with an analysis model reading one, collapsing the unread one
-moved the objective by 0.00004 and collapsing the read one by 73.6.
+Which covariates a source carries within-study information on comes from
+that source. Which of them admixr2 has to cut into nodes is narrowed to the
+ones the \strong{analysis} model reads, and that narrowing is exact: if the
+model's prediction does not move across a source's nodes, the mixture those
+nodes collapse to is a sufficient statistic for it, so the objective is
+unchanged to eight decimal places while the study count falls. Measured on a
+source with within-study information on two covariates and an analysis model
+reading one, collapsing the unread one moved the objective by 0.00004 and
+collapsing the read one by 73.6.
 
 This matters and is why it is not left to the caller: a covariate every
-source marginalises is not identified against a random effect on the same
-parameter. Measured over 720 replicates, coverage was 0.933 with one source
-conditional and 0.925 with all of them conditional, against \strong{0.817 with
-none}.
+source integrates over is not identified against a random effect on the same
+parameter. Measured over 720 replicates, coverage was 0.933 with
+within-study information in one source and 0.925 with it in all of them,
+against \strong{0.817 with none}.
 
 A source given as digitised \code{E}/\code{V} has no model to derive from and is
-marginal over whatever it declares. Use one \code{admStudy(..., at = ...)} per
+integrated over whatever it declares. Use one \code{admStudy(..., at = ...)} per
 reported subgroup to enter a paper that published by subgroup.
 
 \code{stratify} was removed; \code{\link[=covStrata]{covStrata()}} still takes it for working with a
 covariate distribution directly. \code{strata_nodes} and \code{range} remain: the
 first is a precision setting and the second is a fact about the source,
-neither of which is a statement about which covariates are conditional.
+neither of which is a statement about what a source informs.
+}
+
+\section{Dependence between covariates for a source given as a model}{
+
+
+A source's moments are generated from its own model, so they hold the
+dependence between covariates that the model can express and no more. A
+covariate the model omits sits in a random effect, which is independent of
+the covariates in the model. For such a source admixr2 sets a declared
+correlation with the omitted covariate to zero unless the source's model
+carries it. The model carries it through an ESTIMATED coefficient of the
+other covariate on the parameter the omitted one acts on. When both
+covariates are omitted, it carries it when they act on the same parameter,
+or on parameters whose random effects the model's \code{omega} joins.
+
+Measured over 81 replicates with a declared correlation of 0.45 between
+weight and creatinine clearance, for sources whose model estimates
+clearance on creatinine clearance and omits weight on volume: the weight
+exponent was biased by -27\% with the declared correlation and by -1\% with
+it set to zero.
+
+Where a covariate acts is read from the analysis model, so this is decided
+in the fit, which reports each correlation it set to zero.
+\code{print(studies, model = )} shows the same beforehand. The two models are
+matched by the names of their parameters, so write a parameter the same way
+in both. A correlation is left as declared, with a warning, when this cannot
+be decided: the covariate acts on a parameter the source's model does not
+have with a random effect, the source's model carries the dependence for
+some parameters only, or a model reads one of the covariates inside a
+branch. It is also left as declared, without a warning, when the source's
+\code{range} or dose rule conditions on one of the two covariates, because that
+correlation says who was enrolled. Digitised sources are not affected: data
+hold the dependence.
 }
 
 \seealso{

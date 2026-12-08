@@ -21,9 +21,20 @@
 * **admixr2 now requires R >= 4.3.0.**
 * **Dose records are identified in one place** (rxode2's `evid` 1 and 4), with
   `addl` doses expanded by `rxode2::etExpand()`.
+* **Covariates are described by within-study and between-study information**
+  (#175), replacing "conditional" and "marginal" in the documentation,
+  `print()` and the plot legends. No argument or return value changed.
 
 ## Changes that can move an existing fit
 
+* **A source given as a model no longer uses a declared correlation its model
+  cannot carry** (#174). A covariate the source's model omits is integrated
+  independently of another covariate unless that model holds their dependence:
+  an estimated coefficient of the other covariate on the same parameter, or,
+  with both omitted, the same parameter or random effects joined in `omega`.
+  Over 81 replicates a weight exponent was biased by -27% before and -1% after.
+  The fit reports each correlation it set to zero, and
+  `print(studies, model = )` shows it beforehand.
 * **A dose function of correlated covariates with a `range` now conditions the
   others on it**: weight nodes averaged 75 kg instead of 67.6 kg for CrCl 15–40.
 * **Stratifying on correlated covariates with a `range` now conditions on it too**,

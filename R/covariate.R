@@ -182,23 +182,23 @@
     # mixture is the only thing putting spread on it and the coefficient is identified from V after all.
     if (!isTRUE(.admCovMeetsEta(.ui, cv))) next
     warning("admixr2: '", cv, "' is a DISCRETE covariate whose coefficient ",
-            "this model estimates, but every study marginalises over it with ",
+            "this model estimates, but every study integrates over it with ",
             "the same level distribution, so nothing in the data separates ",
             "its effect from a random effect on the same parameter. The ",
             "coefficient will still be reported, and it will look converged: ",
             "measured on one source, the objective moves 0.019 units across ",
             "its whole range and the optimizer settled at -0.059 against a ",
             "truth of +0.150.\n",
-            "  A SOURCE THAT ESTIMATED IT would be conditional on it and would ",
-            "carry the contrast: admixr2 derives that from each source's own ",
+            "  A SOURCE THAT ESTIMATED IT would carry within-study information ",
+            "on it: admixr2 derives that from each source's own ",
             "model, so nothing here is a setting to change -- it is saying ",
             "that no source in this fit reports an effect of ",
             sQuote(cv), ". Enter one that does, as its published model, or ",
             "give a reported subgroup with `admStudy(at = )` or `by = `.\n",
             "  Or fix() the coefficient, if every source asserted it rather ",
             "than estimating it: a discrete covariate needs no quadrature ",
-            "nodes, so a conditional source costs one study per level and nothing ",
-            "else.", call. = FALSE)
+            "nodes, so a source with within-study information on it costs one ",
+            "study per level and nothing else.", call. = FALSE)
   }
   invisible(NULL)
 }
