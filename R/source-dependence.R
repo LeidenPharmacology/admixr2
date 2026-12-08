@@ -157,11 +157,13 @@
   !identical(p, q) && any(vapply(list(...), function(dm)
     q %in% dm$deps[[p]] || p %in% dm$deps[[q]], logical(1)))
 
-# The covariates a source's `range` or dose rule conditions on. Their
-# correlations place the other covariates inside the enrolled span or the dose
-# group, which is a fact about who was enrolled and is left as declared.
+# The covariates a source's `subgroup` or dose rule conditions on. Their
+# correlations place the other covariates inside the subgroup or the dose
+# group, which is a fact about who is in the source and is left as declared.
+# A `range` is not among them: it bounds the margin of the patients the
+# population describes and selects nobody -- see .admCovEnrol().
 .admDepConditioned <- function(s) {
-  r <- s[["range"]]
+  r <- s[["subgroup"]]
   rn <- if (is.null(r)) character(0)
         else if (is.list(r) && !is.null(names(r))) names(r)
         else tryCatch(.admStudyBandNames(s), error = function(e) character(0))
@@ -178,7 +180,7 @@
 #
 #   dropped    not carried by the source's model; set to zero
 #   carried    carried by the source's model; used as declared
-#   declared   a `range` or dose rule conditions on it; used as declared
+#   declared   a `subgroup` or dose rule conditions on it; used as declared
 #   kept       not decided, for the reason in `why`; used as declared
 .admSourceDependence <- function(s, analysis_ui) {
   if (is.null(s[["ui"]]) || is.null(analysis_ui) ||
@@ -229,7 +231,7 @@
 
   decide <- function(a, b) {
     if (any(c(a, b) %in% cond))
-      return(c("declared", "a `range` or dose rule of this source conditions on it"))
+      return(c("declared", "a `subgroup` or dose rule of this source conditions on it"))
     if (.admCovInBranch(ana$ml$lst, c(a, b)) ||
         .admCovInBranch(src$ml$lst, intersect(c(a, b), src_covs)))
       return(c("kept", "a model reads one of them inside a branch"))
@@ -310,7 +312,7 @@
               paste0(" Declared correlations set to zero for the source: ",
                      paste(dr, collapse = "; "), "."),
             if (length(dc))
-              paste0(" Used as declared, because a `range` or dose rule of ",
+              paste0(" Used as declared, because a `subgroup` or dose rule of ",
                      "the source conditions on one of the two covariates: ",
                      paste(dc, collapse = "; "), "."))
   kp <- .admDepLines(deps, "kept", why = TRUE)

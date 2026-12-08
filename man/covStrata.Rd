@@ -79,6 +79,9 @@ themselves, no sample stands in for them, and \code{n_pool_cell} is \code{NA}.}
 \item{cov_range}{Optional named list giving the range each stratified
 covariate was actually ENROLLED over, e.g. \code{list(WT = c(52, 118))} —
 publications routinely report a min-max or a median with an IQR.
+The margin is truncated as it stands and the correlated covariates are
+conditioned on the span, which is what \code{subgroup} does in \code{\link[=admStudy]{admStudy()}};
+\code{range} there instead keeps a reported mean and SD inside the span.
 
 Without it the strata are cut over the whole declared distribution, and a
 source is credited with evidence at covariate values it never sampled. The

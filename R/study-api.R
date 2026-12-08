@@ -115,7 +115,10 @@
 #' @param ... Named covariates. A continuous one takes a named vector, e.g.
 #'   `WT = c(mean = 75, sd = 16)` or `CRCL = c(median = 92, iqr = c(62, 118))`.
 #'   A binary one takes a single named proportion, e.g. `SEX = c(male = 0.55)`,
-#'   which becomes levels `0`/`1` with that probability on `1`.
+#'   which becomes levels `0`/`1` with that probability on `1`. A centre and
+#'   spread are taken as what the paper reports for its enrolled patients, and
+#'   are kept when the study gives a `range` for the covariate --- see
+#'   [admStudy()]. `c(meanlog = , sdlog = )` states the distribution itself.
 #' @param cor Correlations between covariate PAIRS, named `A.B`, e.g.
 #'   `cor = c(WT.CRCL = 0.45)`. Pairs not named are independent, so a partial
 #'   table needs no identity padding. A full matrix is accepted too.
@@ -180,6 +183,13 @@ admPopulation <- function(..., cor = NULL, dist = c("lnorm", "normal"),
   nms <- names(a)
   specs <- stats::setNames(
     lapply(seq_along(a), function(i) .admPopSpec(a[[i]], nms[i], dist)), nms)
+  # What each covariate REPORTS -- a centre and a spread, as against the
+  # distribution itself -- so a source's `range` can keep them. A covariate
+  # taken from `data` was fitted to the patients and reports nothing.
+  .rep <- Filter(Negate(is.null), stats::setNames(
+    lapply(seq_along(a), function(i)
+      if (!is.null(data) && nms[i] %in% names(d$specs)) NULL
+      else .admPopReported(a[[i]])), nms))
   lv <- vapply(specs, function(s) !is.null(s[["values"]]), logical(1))
   specs <- lapply(specs, function(s) { s$.level <- NULL; s })
   # Unspecified pairs remain independent.
@@ -253,7 +263,9 @@ admPopulation <- function(..., cor = NULL, dist = c("lnorm", "normal"),
       }
     }
   }
-  do.call(covDist, c(specs, list(cor = R, dist = dist)))
+  out <- do.call(covDist, c(specs, list(cor = R, dist = dist)))
+  attr(out, "reported") <- .admReportedStamp(.rep, out)
+  out
 }
 
 #' Write down a published study
@@ -382,7 +394,7 @@ admPopulation <- function(..., cor = NULL, dist = c("lnorm", "normal"),
 #'
 #'   Where the nodes are cut on the span of the source and analysis models
 #'   rather than the product grid, two error sources remain and neither is
-#'   reduced by raising `strata_nodes`. A `range` puts the nodes on a fine
+#'   reduced by raising `strata_nodes`. A `subgroup` puts the nodes on a fine
 #'   cloud, which carries a quadrature error of its own, and the recombination
 #'   that thins that cloud preserves a set of polynomial moments rather than
 #'   the integrand the objective contains. `strata_nodes` refines the moment
@@ -391,19 +403,41 @@ admPopulation <- function(..., cor = NULL, dist = c("lnorm", "normal"),
 #'   recombination did not match by construction --- and keeps the product grid
 #'   when it cannot. Untruncated margins reproduce the product objective to
 #'   ~1e-08; a truncated one to ~3e-05.
-#' @param range Optional named list giving the covariate span the source
-#'   ENROLLED, e.g. `range = list(WT = c(52, 118))`. The declared distribution
-#'   is truncated to it, whether the source carries within-study information on
-#'   that covariate (strata are then cut from the truncated margin) or not (the
-#'   truncated margin is integrated over). Needed when that distribution is
-#'   wider than the enrolment --- a `mean +/- SD` transcribed from a baseline
-#'   table has tails where nobody was --- and *not* wanted when `population` is
-#'   the patients themselves, since the margins are then fitted to exactly who
-#'   was enrolled and truncating would score the paper against a sub-population
-#'   of its own. An unnamed value is allowed only when the source itself carries
-#'   within-study information on exactly one covariate --- which covariate an
-#'   unnamed range belongs to is a question about the source, so the answer does
-#'   not change with the model being fitted to it.
+#' @param range Optional named list giving the span of the patients that
+#'   `population` describes, e.g. `range = list(WT = c(52, 118))` --- the
+#'   minimum and maximum a baseline table prints beside its mean and SD. The
+#'   covariate becomes bounded to it, whether the source carries a contrast
+#'   along it (the nodes are then cut inside the range) or is integrated over
+#'   it.
+#'
+#'   A baseline table describes the patients who were enrolled, so a centre
+#'   and spread it reports --- `mean` or `median` with `sd`, `cv` or `iqr` ---
+#'   HOLD inside the range: admixr2 uses the distribution whose truncation to
+#'   the range has them. Truncating the distribution fitted to them instead
+#'   narrows it a second time: mean 75, SD 16 with the range 46--118 came out
+#'   at mean 74.8, SD 14.6. Nobody is selected by a `range`, so the other
+#'   covariates keep their declared distributions. If no distribution inside
+#'   the range has the reported centre and spread, the study is refused; the
+#'   numbers then describe more patients than the range holds, which is what
+#'   `subgroup` is for. A covariate given by `meanlog`/`sdlog`, a `quantile`
+#'   function or levels states the distribution itself and is bounded as it
+#'   stands.
+#'
+#'   Not wanted when `population` is the patients themselves, since the
+#'   margins are then fitted to exactly who was enrolled. An unnamed value is
+#'   allowed only when the source itself carries a contrast along exactly one
+#'   covariate --- which covariate an unnamed range belongs to is a question
+#'   about the source, so the answer does not change with the model being
+#'   fitted to it.
+#' @param subgroup Optional named list saying that the source is only PART of
+#'   the population `population` describes: the patients inside this span,
+#'   e.g. `subgroup = list(CRCL = c(30, 60))` for a paper that reports one
+#'   renal-function group against the baseline table of the whole trial. The
+#'   declared distribution is truncated to the span as it stands, and the
+#'   covariates correlated with it are conditioned on it --- patients with a
+#'   low creatinine clearance are lighter too. The unnamed form follows the
+#'   same rule as for `range`. A covariate takes a `range` or a `subgroup`,
+#'   not both.
 #' @param label Optional display name; otherwise taken from the argument name in
 #'   [admStudies()].
 #'
@@ -480,7 +514,7 @@ admPopulation <- function(..., cor = NULL, dist = c("lnorm", "normal"),
 #' have with a random effect, the source's model carries the dependence for
 #' some parameters only, or a model reads one of the covariates inside a
 #' branch. It is also left as declared, without a warning, when the source's
-#' `range` or dose rule conditions on one of the two covariates, because that
+#' `subgroup` or dose rule conditions on one of the two covariates, because that
 #' correlation says who was enrolled. Digitised sources are not affected: data
 #' hold the dependence.
 #'
@@ -492,7 +526,7 @@ admStudy <- function(model = NULL, est = NULL,
                      E = NULL, V = NULL, sd = NULL, sem = NULL,
                      n = NULL, times = NULL, dose = NULL, ev = NULL,
                      population = NULL, at = NULL, by = NULL,
-                     strata_nodes = NULL, range = NULL,
+                     strata_nodes = NULL, range = NULL, subgroup = NULL,
                      label = NULL, v_denom = NULL, simulated = FALSE,
                      occasions = NULL, occasion_starts = NULL) {
   # WHETHER A COVARIATE IS CONDITIONAL OR MARGINAL IS NOT A USER CHOICE. It is a
@@ -556,10 +590,12 @@ admStudy <- function(model = NULL, est = NULL,
     bad("digitised data cannot be expanded with `by`: one reported mean/spread ",
         "profile contains no separate subgroup profiles. Create one ",
         "admStudy(..., at = ...) per reported subgroup instead.")
-  if (!has_model && (!is.null(range) || !is.null(strata_nodes)))
+  # (`range` is not among them: it bounds the population a digitised study is
+  # integrated over, and needs no model.)
+  if (!has_model && (!is.null(subgroup) || !is.null(strata_nodes)))
     bad("digitised data cannot take ",
-        paste(sQuote(c("range", "strata_nodes")[
-          c(!is.null(range), !is.null(strata_nodes))]), collapse = " or "),
+        paste(sQuote(c("subgroup", "strata_nodes")[
+          c(!is.null(subgroup), !is.null(strata_nodes))]), collapse = " or "),
         ": both bear only on the strata a published model is cut into, and ",
         "there is no model here to condition.")
   # A cohort data frame supplies its own sample size.
@@ -699,6 +735,13 @@ admStudy <- function(model = NULL, est = NULL,
               else " are data columns, not covariates.")
     population <- admPopulation(data = population[, keep, drop = FALSE])
   }
+  # What each covariate REPORTS, for `range` below. admPopulation() and
+  # covDist() record it; a plain list still says it here, and the canon is
+  # about to turn `mean`/`sd` into the distribution's own parameters.
+  .reported <- attr(population, "reported")
+  if (is.null(.reported) && is.list(population) && !inherits(population, "covDist"))
+    .reported <- Filter(Negate(is.null), lapply(
+      population[setdiff(names(population), .ADM_COV_META)], .admPopReported))
   # Canonicalise population so plain lists match admPopulation() structures.
   if (!is.null(population))
     population <- tryCatch(.admCovDistCanon(population),
@@ -715,6 +758,56 @@ admStudy <- function(model = NULL, est = NULL,
     bad("`population` carries its own `joint` sampler, which is not accepted ",
         "yet. Declare the margins and give `cor` instead; an arbitrary ",
         "sampler -- a vine copula among them -- is planned, not released.")
+  # `range` IS THE SPAN OF THE PATIENTS `population` DESCRIBES, so it is a fact
+  # about the population and is applied to it here, once: every covariate with
+  # a range becomes a bounded margin that keeps its reported centre and spread
+  # -- see .admCovEnrol(). Nobody was selected, so the other covariates are not
+  # conditioned on it. `subgroup` is the other fact, a source that is only part
+  # of the declared population; it travels on as the span to cut and condition.
+  if (!is.null(population) && is.null(attr(population, "reported")))
+    .reported <- .admReportedStamp(.reported, population)
+  .enrolled <- NULL; .kept <- NULL
+  # `subgroup` in the form the fit will read it, where that can already be
+  # said: a named list always, the short form when this source carries a
+  # contrast along exactly one covariate. Checked here so a mistyped one fails
+  # while the study is written; the short form that cannot be resolved yet is
+  # refused at the fit, which is where it always was.
+  if (!is.null(subgroup) && is.null(population))
+    bad("`subgroup` is a part of the population `population` describes, and ",
+        "there is no `population`.")
+  .subgroup <- if (is.null(subgroup)) NULL else tryCatch(
+    .admStudySpan(subgroup,
+                  .admStudyBandNames(list(ui = ui, population = population, by = by)),
+                  .admCovSpecNames(population), nm, "subgroup"),
+    # only WHICH covariate the short form belongs to waits for the fit
+    error = function(e)
+      if (grepl("does not say which", conditionMessage(e), fixed = TRUE)) NULL
+      else stop(e))
+  if (!is.null(.subgroup))
+    .subgroup <- .admStudySpanCheck(.subgroup, .admCovSpecNames(population), nm,
+                                    "subgroup")
+  if (!is.null(range)) {
+    if (is.null(population))
+      bad("`range` is the span of the patients `population` describes, and ",
+          "there is no `population`.")
+    .enrolled <- .admStudySpan(
+      range, .admStudyBandNames(list(ui = ui, population = population, by = by)),
+      .admCovSpecNames(population), nm, "range")
+    .both <- intersect(names(.enrolled), names(.subgroup))
+    if (length(.both))
+      bad(paste(sQuote(.both), collapse = ", "), " has both a `range` and a ",
+          "`subgroup`. `range` is the span of the patients `population` ",
+          "describes; `subgroup` says this source is only part of them. Give ",
+          "the one that is true.")
+    # for print(): the covariates whose reported numbers the range keeps --
+    # asked the way .admCovEnrol() asks, so the two cannot disagree
+    .cdn <- .admCovDistCanon(population)
+    .kept <- Filter(Negate(is.null), stats::setNames(lapply(names(.enrolled),
+      function(cv) .admReportedFor(.reported, cv, .admCovParent(.cdn[[cv]]))),
+      names(.enrolled)))
+    population <- .admCovEnrol(population, .enrolled, nm, reported = .reported)
+    .enrolled <- lapply(.enrolled, function(r) sort(as.numeric(unlist(r))))
+  }
   if (!is.null(by)) {
     if (!is.character(by) || length(by) != 1L || is.na(by) || !nzchar(by))
       bad("`by` must be one non-empty covariate name.")
@@ -748,16 +841,16 @@ admStudy <- function(model = NULL, est = NULL,
         bad("doseBands() needs a CONTINUOUS covariate; ", sQuote(.bcv),
             " is declared with levels. Give `dose` as a function of it ",
             "instead, e.g. function(", .bcv, ") c(100, 150)[", .bcv, " + 1].")
-      .brng <- if (is.list(range)) range[[.bcv]]
+      .brng <- (if (is.list(subgroup)) subgroup[[.bcv]]) %||% .enrolled[[.bcv]]
       if (!is.null(.brng) && (!is.numeric(.brng) || length(.brng) != 2L ||
                               anyNA(.brng) || .brng[1L] >= .brng[2L]))
-        bad("`range` for ", sQuote(.bcv), " must be two increasing values, ",
-            "e.g. range = list(", .bcv, " = c(15, 75)).")
+        bad("`subgroup` for ", sQuote(.bcv), " must be two increasing values, ",
+            "e.g. subgroup = list(", .bcv, " = c(15, 75)).")
       # A band whose amount reads a covariate (`per`, or a function): evaluate
       # it at the nodes the fit will cut inside the band, so a negative or
       # missing amount fails while the study is written down.
       .bcd <- .admCovDistCanon(population)
-      .nrng <- if (is.list(range) && !is.null(names(range))) range else NULL
+      .nrng <- if (is.list(subgroup) && !is.null(names(subgroup))) subgroup else NULL
       .nn <- strata_nodes %||% .ADM_STRATA_NODES
       for (.k in seq_len(.admDoseNBands(dose))) {
         .S <- .admDoseBandNodeSet(.bcd, dose, .k)
@@ -797,11 +890,11 @@ admStudy <- function(model = NULL, est = NULL,
       # Evaluate at the nodes the fit will use, so a dose that is negative,
       # missing or not a single number anywhere fails while the study is
       # written down -- a NORMAL weight's tail node below 0 kg, say.
-      # an unnamed range belongs to the one dosing covariate, as at materialise
-      .rng <- if (is.list(range) && !is.null(names(range)))
-        range[intersect(names(range), .dcv)]
-      else if (is.numeric(range) && length(.dcv) == 1L)
-        stats::setNames(list(range), .dcv)
+      # an unnamed subgroup belongs to the one dosing covariate, as at materialise
+      .rng <- if (is.list(subgroup) && !is.null(names(subgroup)))
+        subgroup[intersect(names(subgroup), .dcv)]
+      else if (is.numeric(subgroup) && length(.dcv) == 1L)
+        stats::setNames(list(subgroup), .dcv)
       if (!length(.rng)) .rng <- NULL
       .dsk <- list(population, .dcv, strata_nodes %||% .ADM_STRATA_NODES, .rng)
       .stl <- tryCatch(
@@ -835,9 +928,9 @@ admStudy <- function(model = NULL, est = NULL,
     ui = ui, model = model,
     E = E, V = V, n = as.numeric(n), times = as.numeric(times),
     dose = dose, population = population, at = at, by = by,
-    strata_nodes = strata_nodes, range = range,
+    strata_nodes = strata_nodes, range = .enrolled, subgroup = subgroup,
     label = label, v_denom = v_denom, simulated = simulated,
-    .dose_strata = .dose_strata, occasions = occasions,
+    .dose_strata = .dose_strata, .kept = .kept, occasions = occasions,
     occasion_starts = occasion_starts),
     class = "admStudy")
 }
@@ -919,6 +1012,23 @@ print.admStudy <- function(x, ...) {
             " distribution (no fitted effect to recover)\n", sep = "")
     }
   }
+  # The two spans a source can state, resolved as the fit resolves them.
+  .span <- function(r) paste(vapply(sort(as.numeric(unlist(r))), function(v)
+    format(signif(v, 4)), ""), collapse = " - ")
+  for (.cv in names(x[["range"]])) {
+    .w <- x[[".kept"]][[.cv]]
+    cat(sprintf("  enrolled  %s %s", .cv, .span(x[["range"]][[.cv]])),
+        if (!is.null(.w))
+          paste0("; its reported ", .w[["centre"]], " and ", .w[["spread"]],
+                 " hold inside this range"),
+        "\n", sep = "")
+  }
+  .sg <- tryCatch(.admStudySpan(x[["subgroup"]], .bn,
+                                .admCovSpecNames(x$population), nm, "subgroup"),
+                  error = function(e) NULL)
+  for (.cv in names(.sg))
+    cat(sprintf("  subgroup  %s %s", .cv, .span(.sg[[.cv]])),
+        "; the part of the declared population inside it\n", sep = "")
   if (!is.null(x$at)) cat("  pinned at ",
     paste(sprintf("%s = %s", names(x$at), unlist(x$at)), collapse = ", "), "\n")
   if (!is.null(x$by))       cat("  reported by", x$by, "-> one study per level\n")
@@ -1223,6 +1333,14 @@ print() a single study to check its transcription.
       add(nm, g)
       next
     }
+    # A study written before `range` was applied at construction still
+    # carries the span with an unbounded population; bound it now. One built
+    # since has `.enrolled` margins already and is left as it is.
+    if (!is.null(s[["range"]]) && !is.null(s[["population"]])) {
+      s[["range"]] <- .admStudySpan(s[["range"]], .admStudyBandNames(s),
+                                    .admCovSpecNames(s[["population"]]), nm, "range")
+      s[["population"]] <- .admCovEnrol(s[["population"]], s[["range"]], nm)
+    }
     # The dependence this source's model carries, decided before anything reads
     # the population: every expansion below conditions on it.
     .dep <- .admSourceDependence(s, analysis_ui)
@@ -1282,32 +1400,13 @@ print() a single study to check its transcription.
     # Narrowed, one `studies` object gave a source conditional on one covariate
     # a clean fit under a model reading it and a hard error under the null that
     # drops it -- the nested pair this exists for.
-    if (!is.null(s$range))
-      sp$cov_range <- if (is.list(s$range) && !is.null(names(s$range)))
-        s$range
-      else {
-        .one <- if (identical(.src, FALSE)) character(0) else .src
-        # AMBIGUOUS, and read as the short form: `c(WT = 52, CRCL = 118)` put
-        # both numbers on whichever covariate was conditional, as lo and hi.
-        # `c(lo = , hi = )` still stands -- those are not covariates.
-        .bad_nm <- intersect(names(s$range) %||% character(0),
-                             .admCovSpecNames(s[["population"]]))
-        if (length(.bad_nm))
-          stop("admixr2: study '", nm, "': `range` names covariate(s) ",
-               paste(sQuote(.bad_nm), collapse = ", "),
-               " but is not a list, so it cannot be read as one range per ",
-               "covariate. Give a named LIST, e.g. range = list(",
-               .bad_nm[1L], " = c(52, 118)).", call. = FALSE)
-        if (length(.one) != 1L)
-          stop("admixr2: study '", nm, "': `range` does not say which ",
-               "covariate it is the enrolled range of, and this source conditions on ",
-               length(.one),
-               if (length(.one)) paste0(" (", paste(sQuote(.one),
-                                                    collapse = ", "), ")"),
-               ". Give a named list, e.g. range = list(WT = c(52, 118)).",
-               call. = FALSE)
-        stats::setNames(list(s$range), .one)
-      }
+    #
+    # `subgroup`, NOT `range`: a `range` was applied to the population when the
+    # study was written down -- see .admCovEnrol() -- and leaves nothing to cut.
+    if (!is.null(s[["subgroup"]]))
+      sp$cov_range <- .admStudySpan(
+        s[["subgroup"]], if (identical(.src, FALSE)) character(0) else .src,
+        .admCovSpecNames(s[["population"]]), nm, "subgroup")
     # A DOSE RULE expands ONE source into one study per dose group, each with
     # its own `ev`, so the analysis model needs no dose rule.
     #
@@ -1320,7 +1419,10 @@ print() a single study to check its transcription.
       .bbd  <- .admDoseBandTable(s$dose)
       .bcd  <- .admCovDistCanon(s$population)
       .bcdf <- .admCovCdfOf(.bcd[[.bcv]])
-      .brng <- sort(as.numeric(sp$cov_range[[.bcv]] %||% c(-Inf, Inf)))
+      # (the enrolled `range` bounds the margin itself, so a band outside it
+      # holds nobody and is skipped like one outside a subgroup)
+      .brng <- sort(as.numeric(sp$cov_range[[.bcv]] %||% s[["range"]][[.bcv]] %||%
+                                 c(-Inf, Inf)))
       .pR   <- diff(.bcdf(.brng))
       # Truncating a margin is NOT conditioning on the band: the remapped
       # quantile keeps the full-range copula input, so a correlated remaining

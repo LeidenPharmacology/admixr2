@@ -10,7 +10,10 @@ admPopulation(..., cor = NULL, dist = c("lnorm", "normal"), data = NULL)
 \item{...}{Named covariates. A continuous one takes a named vector, e.g.
 \code{WT = c(mean = 75, sd = 16)} or \code{CRCL = c(median = 92, iqr = c(62, 118))}.
 A binary one takes a single named proportion, e.g. \code{SEX = c(male = 0.55)},
-which becomes levels \code{0}/\code{1} with that probability on \code{1}.}
+which becomes levels \code{0}/\code{1} with that probability on \code{1}. A centre and
+spread are taken as what the paper reports for its enrolled patients, and
+are kept when the study gives a \code{range} for the covariate --- see
+\code{\link[=admStudy]{admStudy()}}. \code{c(meanlog = , sdlog = )} states the distribution itself.}
 
 \item{cor}{Correlations between covariate PAIRS, named \code{A.B}, e.g.
 \code{cor = c(WT.CRCL = 0.45)}. Pairs not named are independent, so a partial

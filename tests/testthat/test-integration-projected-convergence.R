@@ -43,15 +43,15 @@
 
 # Worst relative gap between the two designs over several parameter points.
 .pc_gap <- function(src, pop, rng, sn = 4L, ana = .pc_ana,
-                    covs = c("WT", "CRCL", "ALB")) {
+                    covs = c("WT", "CRCL", "ALB"), as = "subgroup") {
   au  <- suppressMessages(rxode2::rxode2(ana))
   pin <- admixr2:::.admDriverPinfo(au, adghControl(studies = list(), print = 0L))
   rx  <- admixr2:::.admLoadModel(au); rxode2::rxLoad(rx)
   gr  <- admixr2:::.adghNodeGrid(5L, pin$n_eta)
   p0  <- admixr2:::.admBuildOptVec(pin)$p0
-  mk  <- function() admStudies(a = admStudy(
+  mk  <- function() admStudies(a = do.call(admStudy, c(list(
     model = src, population = pop, n = 120L, dose = 200, times = c(1, 4),
-    strata_nodes = sn, range = rng))
+    strata_nodes = sn), stats::setNames(list(rng), as))))
   gp <- suppressMessages(suppressWarnings(admixr2:::.admMaterialise(mk())))
   gj <- suppressMessages(suppressWarnings(admixr2:::.admMaterialise(
     mk(), analysis_covs = covs, analysis_ui = au)))
@@ -92,6 +92,19 @@ test_that("a TRUNCATED projection tracks the product objective, less exactly", {
     expect_lt(g$nj, g$np)
     # NOT 1e-6: the cloud and its recombination each cost accuracy, and the
     # certificate bounds that cost rather than removing it
+    expect_lt(g$worst, 1e-3)
+  }
+})
+
+# An enrolled `range` bounds each margin through its own uniform, so the measure
+# on the span is no longer Gaussian in the logs either, and it goes through the
+# same certified cloud. The directions are read on each margin's parent.
+test_that("a projection over ENROLLED ranges tracks the product objective", {
+  skip_on_cran(); skip_if_not_installed("rxode2")
+  for (rng in list(list(WT = c(40, 125), CRCL = c(45, 165), ALB = c(26, 55)),
+                   list(WT = c(46, 118)))) {
+    g <- .pc_gap(.pc_src, .pc_pop(cor = c(WT.CRCL = 0.45)), rng, as = "range")
+    expect_lt(g$nj, g$np)
     expect_lt(g$worst, 1e-3)
   }
 })
@@ -202,7 +215,7 @@ test_that("admission certifies the resolution the source ASKED for", {
   # end to end: a request the certificate refuses keeps the product grid
   mk <- function() admStudies(a = admStudy(
     model = .pc_src, population = .pc_pop(cor = c(WT.CRCL = 0.45)), n = 120L,
-    dose = 200, times = c(1, 4), strata_nodes = 3L, range = rng))
+    dose = 200, times = c(1, 4), strata_nodes = 3L, subgroup = rng))
   g <- suppressMessages(suppressWarnings(admixr2:::.admMaterialise(
     mk(), analysis_covs = c("WT", "CRCL", "ALB"), analysis_ui = ana)))
   expect_equal(length(g), 3L^3L)
