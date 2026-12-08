@@ -264,7 +264,7 @@ admPopulation <- function(..., cor = NULL, dist = c("lnorm", "normal"),
     }
   }
   out <- do.call(covDist, c(specs, list(cor = R, dist = dist)))
-  if (length(.rep)) attr(out, "reported") <- .rep
+  attr(out, "reported") <- .admReportedStamp(.rep, out)
   out
 }
 
@@ -764,7 +764,22 @@ admStudy <- function(model = NULL, est = NULL,
   # -- see .admCovEnrol(). Nobody was selected, so the other covariates are not
   # conditioned on it. `subgroup` is the other fact, a source that is only part
   # of the declared population; it travels on as the span to cut and condition.
+  if (!is.null(population) && is.null(attr(population, "reported")))
+    .reported <- .admReportedStamp(.reported, population)
   .enrolled <- NULL; .kept <- NULL
+  # `subgroup` in the form the fit will read it, where that can already be
+  # said: a named list always, the short form when this source carries a
+  # contrast along exactly one covariate. Checked here so a mistyped one fails
+  # while the study is written; the short form that cannot be resolved yet is
+  # refused at the fit, which is where it always was.
+  .subgroup <- if (is.null(subgroup) || is.null(population)) NULL else tryCatch(
+    .admStudySpan(subgroup,
+                  .admStudyBandNames(list(ui = ui, population = population, by = by)),
+                  .admCovSpecNames(population), nm, "subgroup"),
+    error = function(e) NULL)
+  if (!is.null(.subgroup))
+    .subgroup <- .admStudySpanCheck(.subgroup, .admCovSpecNames(population), nm,
+                                    "subgroup")
   if (!is.null(range)) {
     if (is.null(population))
       bad("`range` is the span of the patients `population` describes, and ",
@@ -772,8 +787,7 @@ admStudy <- function(model = NULL, est = NULL,
     .enrolled <- .admStudySpan(
       range, .admStudyBandNames(list(ui = ui, population = population, by = by)),
       .admCovSpecNames(population), nm, "range")
-    .both <- intersect(names(.enrolled),
-                       if (is.list(subgroup)) names(subgroup) else character(0))
+    .both <- intersect(names(.enrolled), names(.subgroup))
     if (length(.both))
       bad(paste(sQuote(.both), collapse = ", "), " has both a `range` and a ",
           "`subgroup`. `range` is the span of the patients `population` ",
@@ -820,7 +834,7 @@ admStudy <- function(model = NULL, est = NULL,
         bad("doseBands() needs a CONTINUOUS covariate; ", sQuote(.bcv),
             " is declared with levels. Give `dose` as a function of it ",
             "instead, e.g. function(", .bcv, ") c(100, 150)[", .bcv, " + 1].")
-      .brng <- if (is.list(subgroup)) subgroup[[.bcv]]
+      .brng <- (if (is.list(subgroup)) subgroup[[.bcv]]) %||% .enrolled[[.bcv]]
       if (!is.null(.brng) && (!is.numeric(.brng) || length(.brng) != 2L ||
                               anyNA(.brng) || .brng[1L] >= .brng[2L]))
         bad("`subgroup` for ", sQuote(.bcv), " must be two increasing values, ",
@@ -1314,6 +1328,14 @@ print() a single study to check its transcription.
       add(nm, g)
       next
     }
+    # A study written before `range` was applied at construction still
+    # carries the span with an unbounded population; bound it now. One built
+    # since has `.enrolled` margins already and is left as it is.
+    if (!is.null(s[["range"]]) && !is.null(s[["population"]]))
+      s[["population"]] <- .admCovEnrol(
+        s[["population"]],
+        .admStudySpan(s[["range"]], .admStudyBandNames(s),
+                      .admCovSpecNames(s[["population"]]), nm, "range"), nm)
     # The dependence this source's model carries, decided before anything reads
     # the population: every expansion below conditions on it.
     .dep <- .admSourceDependence(s, analysis_ui)
@@ -1392,7 +1414,10 @@ print() a single study to check its transcription.
       .bbd  <- .admDoseBandTable(s$dose)
       .bcd  <- .admCovDistCanon(s$population)
       .bcdf <- .admCovCdfOf(.bcd[[.bcv]])
-      .brng <- sort(as.numeric(sp$cov_range[[.bcv]] %||% c(-Inf, Inf)))
+      # (the enrolled `range` bounds the margin itself, so a band outside it
+      # holds nobody and is skipped like one outside a subgroup)
+      .brng <- sort(as.numeric(sp$cov_range[[.bcv]] %||% s[["range"]][[.bcv]] %||%
+                                 c(-Inf, Inf)))
       .pR   <- diff(.bcdf(.brng))
       # Truncating a margin is NOT conditioning on the band: the remapped
       # quantile keeps the full-range copula input, so a correlated remaining

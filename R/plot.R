@@ -1428,14 +1428,21 @@ head.paged_df <- function(x, n = 6L, ...) {
   # keys by covariate only for a named LIST and reads everything else as the
   # short form. Asking `is.null(names(.r))` matched neither arm, so
   # `c(lo = 52, hi = 118)` truncated the fit and not the plot.
-  .r <- s[["subgroup"]] %||% s[["range"]]
-  .keyed <- is.list(.r) && !is.null(names(.r))
-  r <- if (!length(.r)) NULL                       # absent, or an empty list
-       else if (.keyed) .r[[cv]]
-       else if (identical(tryCatch(.admStudyBandNames(s),
-                                   error = function(e) character(0)), cv))
-         (if (is.list(.r)) .r[[1L]] else .r)
-       else NULL
+  # BOTH SPANS, covariate by covariate: a study may bound one covariate with
+  # `range` and cut a `subgroup` on another, and taking the first non-NULL
+  # argument whole lost the range of every covariate the other did not name.
+  .bn <- NULL
+  one_span <- function(.r) {
+    .keyed <- is.list(.r) && !is.null(names(.r))
+    if (!length(.r)) NULL                          # absent, or an empty list
+    else if (.keyed) .r[[cv]]
+    else {
+      if (is.null(.bn)) .bn <<- tryCatch(.admStudyBandNames(s),
+                                         error = function(e) character(0))
+      if (identical(.bn, cv)) (if (is.list(.r)) .r[[1L]] else .r)
+    }
+  }
+  r <- one_span(s[["subgroup"]]) %||% one_span(s[["range"]])
   if (length(r) == 2L && all(is.finite(r)) && r[1L] < r[2L])
     return(sort(as.numeric(r)))
   p <- s[["population"]]

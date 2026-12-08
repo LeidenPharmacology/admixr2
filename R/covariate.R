@@ -1152,7 +1152,9 @@
 # behind a `quantile` margin starts at 1e-6, and `rule = 2` returned that for
 # -Inf, so an open first dose band read as cutting off mass below -Inf.
 .admCovCdfOf <- function(spec) {
-  f <- if (!is.null(spec[["meanlog"]]))
+  # an enrolled margin knows its distribution function exactly
+  f <- if (is.function(spec[[".cdf"]])) spec[[".cdf"]]
+  else if (!is.null(spec[["meanlog"]]))
     function(x) stats::plnorm(x, spec[["meanlog"]], spec[["sdlog"]])
   else if (!is.null(spec[["mu"]]))
     function(x) stats::pnorm(x, spec[["mu"]], spec[["sd"]])
@@ -2173,7 +2175,10 @@ covStrata <- function(cov_dist, stratify, n_nodes = .ADM_STRATA_NODES, n = 1,
   # The span itself is found on the UNtruncated margins, where the latent map is
   # linear and .admCovCollapse() can read a loading off it. A `range` only
   # reshapes the measure on that span, which the recombined rule handles.
-  cd0 <- .admCovDistCanon(s[["cov_dist"]])
+  # ... and an ENROLLED margin is read on its parent there, for the same
+  # reason: bounded through its own uniform, it reshapes the measure and
+  # leaves the directions where they were.
+  cd0 <- .admCovUnenrol(.admCovDistCanon(s[["cov_dist"]]))
   if (!all(vapply(cn, function(v) !is.null(cd0[[v]][["meanlog"]]), logical(1))))
     return(NULL)
   .tr <- !all(vapply(cn, function(v) !is.null(cd[[v]][["meanlog"]]), logical(1)))
@@ -3461,7 +3466,9 @@ covDist <- function(..., cor = NULL, joint = NULL,
   # What each entry REPORTS -- a centre and a spread, as against the
   # distribution itself -- so a study's `range` can keep them; see
   # .admCovEnrol(). Read here because the canon rewrites `mean`/`sd`.
-  .rep <- if (length(a) == 1L && is.null(names(a))) NULL
+  # (a data frame is a baseline table by construction: every row is one)
+  .rep <- if (length(a) == 1L && is.null(names(a)))
+            lapply(out, function(sp) c(centre = "mean", spread = "sd"))
           else Filter(Negate(is.null), stats::setNames(
             lapply(a, .admPopReported), names(a)))
   out <- .admCovDistCanon(out)
@@ -3493,7 +3500,7 @@ covDist <- function(..., cor = NULL, joint = NULL,
                        else if (is.null(cor)) "independent"
                        else if (length(cor) == 1L) sprintf("cor = %s", format(cor))
                        else "correlation matrix",
-            reported = if (length(.rep)) .rep)
+            reported = .admReportedStamp(.rep, out))
 }
 
 #' @export

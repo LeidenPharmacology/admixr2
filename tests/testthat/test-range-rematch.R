@@ -327,3 +327,110 @@ test_that("print() shows both spans and what holds inside the range", {
            subgroup = list(CRCL = c(30, 60)))
   expect_match(o, "subgroup +CRCL 30 - 60; the part of the declared population")
 })
+
+# -- cases raised in review --------------------------------------------------
+
+test_that("a mean near either end of the range is solved, from the right tail", {
+  rm <- admixr2:::.admCovRematch
+  w  <- c(centre = "mean", spread = "sd")
+  lo <- rm("normal", 50, 3.9, c(46, 118), w)
+  hi <- rm("normal", 114, 3.9, c(46, 118), w)
+  expect_false(is.null(lo)); expect_false(is.null(hi))
+  # the two problems are mirror images about the middle of the range
+  expect_equal(lo$m - 82, -(hi$m - 82), tolerance = 1e-6)
+  expect_equal(lo$s, hi$s, tolerance = 1e-6)
+  for (f in list(list(lo, 50), list(hi, 114))) {
+    r <- .rr_ref("normal", f[[1L]]$m, f[[1L]]$s, c(46, 118))
+    expect_equal(r$mean, f[[2L]], tolerance = 1e-6)
+    expect_equal(r$sd, 3.9, tolerance = 1e-6)
+  }
+  # and the margin built from it holds them, with almost no parent mass inside
+  pop <- suppressWarnings(admPopulation(WT = c(mean = 114, sd = 3.9), dist = "normal"))
+  m <- .rr_margin(admixr2:::.admCovEnrol(pop, list(WT = c(46, 118)), "s"), "WT")
+  expect_equal(m[["mean"]], 114, tolerance = 1e-4)
+  expect_equal(m[["sd"]], 3.9, tolerance = 1e-3)
+  expect_lte(m[["hi"]], 118)
+})
+
+test_that("the record of what was reported follows the margin it was read from", {
+  pop <- admPopulation(WT = c(mean = 75, sd = 16))
+  pop$WT <- list(meanlog = log(70), sdlog = 0.3)       # now a stated distribution
+  ref <- .rr_ref("lnorm", log(70), 0.3, c(46, 118))
+  m <- .rr_margin(admixr2:::.admCovEnrol(pop, list(WT = c(46, 118)), "s"), "WT")
+  expect_equal(m[["mean"]], ref$mean, tolerance = 1e-4)
+  expect_equal(m[["sd"]],   ref$sd,   tolerance = 1e-3)
+  # a baseline table given as a data frame, and names in any case, are reports
+  for (p in list(
+    suppressWarnings(covDist(data.frame(covariate = "WT", mean = 75, sd = 16,
+                                        dist = "lnorm"))),
+    suppressWarnings(covDist(WT = c(Mean = 75, SD = 16), dist = "lnorm")))) {
+    m <- .rr_margin(admixr2:::.admCovEnrol(p, list(WT = c(46, 118)), "s"), "WT")
+    expect_equal(m[["mean"]], 75, tolerance = 1e-4)
+    expect_equal(m[["sd"]],   16, tolerance = 1e-3)
+  }
+})
+
+test_that("an enrolled margin is not enrolled twice", {
+  pop <- admPopulation(WT = c(mean = 75, sd = 16))
+  one <- admixr2:::.admCovEnrol(pop, list(WT = c(46, 118)), "s")
+  two <- admixr2:::.admCovEnrol(one, list(WT = c(46, 118)), "s")
+  expect_identical(two, one)
+  # its distribution function is exact, which the dose bands divide n by
+  F <- admixr2:::.admCovCdfOf(admixr2:::.admCovDistCanon(one)$WT)
+  expect_equal(F(c(46, 118)), c(0, 1))
+  q <- admixr2:::.admCovQuantile(admixr2:::.admCovDistCanon(one)$WT, c(.1, .5, .9))
+  expect_equal(F(q), c(.1, .5, .9), tolerance = 1e-10)
+})
+
+test_that("dose bands outside the enrolled range hold nobody and are skipped", {
+  skip_on_cran()
+  skip_if_not_installed("rxode2")
+  m <- .rr_mat(.rr_none, admPopulation(CRCL = c(mean = 80, sd = 20)),
+               range = list(CRCL = c(45, 140)),
+               dose = doseBands(CRCL, breaks = c(20, 30, 60),
+                                amt = c(50, 100, 200, 300)))
+  expect_setequal(names(m), c("a_CRCLb3", "a_CRCLb4"))
+  expect_equal(sum(vapply(m, `[[`, 1, "n")), 100, tolerance = 1e-8)
+  # a band the range only clips keeps its share, measured inside the range
+  m2 <- .rr_mat(.rr_none, admPopulation(CRCL = c(mean = 80, sd = 20)),
+                range = list(CRCL = c(45, 140)),
+                dose = doseBands(CRCL, breaks = c(30, 60), amt = c(100, 200, 300)))
+  expect_setequal(names(m2), c("a_CRCLb2", "a_CRCLb3"))
+  expect_equal(unname(vapply(m2, `[[`, 1, "n")), unname(vapply(m, `[[`, 1, "n")),
+               tolerance = 1e-8)
+})
+
+test_that("`subgroup` is checked when the study is written, and excludes `range`", {
+  skip_if_not_installed("rxode2")
+  pop <- admPopulation(WT = c(mean = 75, sd = 16))
+  expect_error(.rr_study(.rr_fitwt, pop, subgroup = list(AGE = c(18, 65))),
+               "`subgroup` names covariate.s. .AGE. that `population` does not declare")
+  expect_error(.rr_study(.rr_fitwt, pop, subgroup = list(WT = c(90, 60))),
+               "`subgroup` for .WT. must be two increasing values")
+  # the short form names the same covariate as the range does
+  expect_error(.rr_study(.rr_fitwt, pop, range = list(WT = c(46, 118)),
+                         subgroup = c(60, 90)),
+               "has both a `range` and a `subgroup`")
+})
+
+test_that("the covariate panel reads each covariate's own span", {
+  skip_if_not_installed("rxode2")
+  s <- .rr_study(.rr_fit, .rr_pop2(), range = list(WT = c(46, 118)),
+                 subgroup = list(CRCL = c(30, 60)))
+  expect_equal(admixr2:::.admCovSourceRange(s, "WT"), c(46, 118))
+  expect_equal(admixr2:::.admCovSourceRange(s, "CRCL"), c(30, 60))
+})
+
+test_that("a study written before `range` bounded the population is bounded at the fit", {
+  skip_on_cran()
+  skip_if_not_installed("rxode2")
+  s <- .rr_study(.rr_fitwt, admPopulation(WT = c(mean = 75, sd = 16)),
+                 range = list(WT = c(46, 118)))
+  s$population <- admPopulation(WT = c(mean = 75, sd = 16))   # as an old object has it
+  m <- suppressMessages(admixr2:::.admMaterialise(admStudies(a = s)))
+  x <- vapply(m, function(k) k[["cov"]][["WT"]], 1)
+  expect_true(all(x > 46 & x < 118))
+  got <- .rr_nodes(m, "WT")
+  expect_equal(got[["mean"]], 75, tolerance = 1e-3)
+  expect_equal(got[["sd"]],   16, tolerance = 2e-3)
+})
