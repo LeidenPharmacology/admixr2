@@ -91,15 +91,17 @@ relation tying them together is wrong. That contrast is what \code{"covariate"}
 draws.
 }
 
-\section{Marginal and conditioned sources}{
+\section{Sources integrated over a covariate and sources at a value}{
 
 Both panels distinguish how each study enters a covariate, because the two
 are different statements about the source rather than degrees of the same
-one. A \strong{marginalised} covariate -- one the estimator integrates over a
-declared distribution -- is drawn as a round point at the study's median with
+one. A covariate the study is \strong{integrated over} -- the estimator
+integrates over its declared distribution -- is drawn as a round point at
+the study's median with
 a 10th-90th percentile bar and a 2.5th-97.5th whisker: the source constrains
 the effect through the spread it induces, and the whole span is what it
-speaks for. A \strong{conditional} covariate -- cut into nodes, or \code{at} or \code{by}, so the model
+speaks for. A covariate the study is \strong{at a value} of -- cut into nodes, or
+\code{at} or \code{by}, so the model
 is solved at one value -- is drawn as a diamond at that value with no spread,
 because it has none; what that source reports along it is a relationship,
 drawn as its own regression over the range it covers.

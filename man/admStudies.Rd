@@ -2,12 +2,22 @@
 % Please edit documentation in R/study-api.R
 \name{admStudies}
 \alias{admStudies}
+\alias{print.admStudies}
 \title{Collect the studies a meta-analysis draws on}
 \usage{
 admStudies(...)
+
+\method{print}{admStudies}(x, model = NULL, ...)
 }
 \arguments{
-\item{...}{\code{\link[=admStudy]{admStudy()}} objects, optionally named.}
+\item{...}{\code{\link[=admStudy]{admStudy()}} objects, optionally named. Not used by \code{print()}.}
+
+\item{x}{An \code{admStudies} object.}
+
+\item{model}{Optional analysis model, as passed to \code{nlmixr2()}. With it
+\code{print()} also lists, for every source given as a model, the declared
+correlations with a covariate that source's model omits and whether the
+fit will use them --- see the section on dependence in \code{\link[=admStudy]{admStudy()}}.}
 }
 \value{
 An \code{admStudies} object, to pass as \code{studies} to any of
@@ -21,6 +31,9 @@ they were built as.
 \details{
 Nothing is generated here either. The studies are materialised once, inside
 the fit, so the whole specification stays cheap to build and inspect.
+
+\code{print()} lists the studies, what each can say about every covariate, and
+what the set as a whole identifies.
 }
 \seealso{
 \code{\link[=admStudy]{admStudy()}}, \code{\link[=admPopulation]{admPopulation()}}.
