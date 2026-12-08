@@ -1428,7 +1428,7 @@ head.paged_df <- function(x, n = 6L, ...) {
   # keys by covariate only for a named LIST and reads everything else as the
   # short form. Asking `is.null(names(.r))` matched neither arm, so
   # `c(lo = 52, hi = 118)` truncated the fit and not the plot.
-  .r <- s[["range"]]
+  .r <- s[["subgroup"]] %||% s[["range"]]
   .keyed <- is.list(.r) && !is.null(names(.r))
   r <- if (!length(.r)) NULL                       # absent, or an empty list
        else if (.keyed) .r[[cv]]

@@ -1565,7 +1565,7 @@
     if (length(.sc) == proj$pc && setequal(.sc, proj$cn)) .seq_needed <- FALSE
   }
   if (.seq_needed) {
-    .no_rng <- setdiff(stratify, names(cov_range))
+    .no_rng <- setdiff(stratify, c(names(cov_range), .admCovEnrolled(cov_dist)))
     .seq <- .admCovStrataSeq(cov_dist, stratify, n_nodes, n_pool, cov_range)
     if (!is.null(.seq)) {
       if (warn_range && length(.no_rng))
@@ -1589,7 +1589,7 @@
   # argument they can actually pass is `range`. .admExpandStrata() collects the
   # covariates with no range and says it once; covStrata(), called directly,
   # still warns for itself.
-  .no_rng <- setdiff(stratify, names(cov_range))
+  .no_rng <- setdiff(stratify, c(names(cov_range), .admCovEnrolled(cov_dist)))
   if (warn_range && length(.no_rng))
     warning("admixr2: conditioning on ", paste(sQuote(.no_rng), collapse = ", "),
             " over the FULL declared distribution, because no range was given ",
@@ -2334,7 +2334,7 @@ covStrata <- function(cov_dist, stratify, n_nodes = .ADM_STRATA_NODES, n = 1,
     .cdk <- .admCovDistCanon(s[["cov_dist"]])
     .node_cv <- Filter(function(cv) is.null(.cdk[[cv]][["values"]]),
                        s[["stratify"]])
-    .miss <- setdiff(.node_cv, names(s[["cov_range"]]))
+    .miss <- setdiff(.node_cv, c(names(s[["cov_range"]]), .admCovEnrolled(.cdk)))
     if (length(.miss)) .no_range[[nm]] <- .miss
     # SPAN(source, analysis) where both collapse and the margins are lognormal.
     # The source model is this study's own; the analysis model rides on the spec
@@ -2404,7 +2404,8 @@ covStrata <- function(cov_dist, stratify, n_nodes = .ADM_STRATA_NODES, n = 1,
             "may never have enrolled: the overstatement is ",
             "var(declared)/var(enrolled), 3.4x for a source spanning +/-1 SD. ",
             "Give the span each paper reports, e.g. `range = list(", .cv[1L],
-            " = c(min, max))`.", call. = FALSE)
+            " = c(min, max))`, or `subgroup = ` if the source is only part ",
+            "of the declared population.", call. = FALSE)
   }
   names(out) <- nms
   list(studies = out, names = nms)
@@ -3457,6 +3458,12 @@ covDist <- function(..., cor = NULL, joint = NULL,
   if (!is.null(joint)) out[["joint"]] <- joint
   # Canonicalise NOW, so an impossible moment match or a non-PD correlation is reported here, naming the
   # covariate, rather than surfacing from inside the first objective evaluation of a fit.
+  # What each entry REPORTS -- a centre and a spread, as against the
+  # distribution itself -- so a study's `range` can keep them; see
+  # .admCovEnrol(). Read here because the canon rewrites `mean`/`sd`.
+  .rep <- if (length(a) == 1L && is.null(names(a))) NULL
+          else Filter(Negate(is.null), stats::setNames(
+            lapply(a, .admPopReported), names(a)))
   out <- .admCovDistCanon(out)
   for (nm in .admCovSpecNames(out)) .admCovCheckSpec(out[[nm]], nm)
   # A NORMAL margin is unbounded below, and the quadrature reaches |z| = 5.19 at the default 7 nodes -- so any
@@ -3485,7 +3492,8 @@ covDist <- function(..., cor = NULL, joint = NULL,
             declared = if (!is.null(joint)) "joint sampler"
                        else if (is.null(cor)) "independent"
                        else if (length(cor) == 1L) sprintf("cor = %s", format(cor))
-                       else "correlation matrix")
+                       else "correlation matrix",
+            reported = if (length(.rep)) .rep)
 }
 
 #' @export

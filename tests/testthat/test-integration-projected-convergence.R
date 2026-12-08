@@ -51,7 +51,7 @@
   p0  <- admixr2:::.admBuildOptVec(pin)$p0
   mk  <- function() admStudies(a = admStudy(
     model = src, population = pop, n = 120L, dose = 200, times = c(1, 4),
-    strata_nodes = sn, range = rng))
+    strata_nodes = sn, subgroup = rng))
   gp <- suppressMessages(suppressWarnings(admixr2:::.admMaterialise(mk())))
   gj <- suppressMessages(suppressWarnings(admixr2:::.admMaterialise(
     mk(), analysis_covs = covs, analysis_ui = au)))
@@ -202,7 +202,7 @@ test_that("admission certifies the resolution the source ASKED for", {
   # end to end: a request the certificate refuses keeps the product grid
   mk <- function() admStudies(a = admStudy(
     model = .pc_src, population = .pc_pop(cor = c(WT.CRCL = 0.45)), n = 120L,
-    dose = 200, times = c(1, 4), strata_nodes = 3L, range = rng))
+    dose = 200, times = c(1, 4), strata_nodes = 3L, subgroup = rng))
   g <- suppressMessages(suppressWarnings(admixr2:::.admMaterialise(
     mk(), analysis_covs = c("WT", "CRCL", "ALB"), analysis_ui = ana)))
   expect_equal(length(g), 3L^3L)

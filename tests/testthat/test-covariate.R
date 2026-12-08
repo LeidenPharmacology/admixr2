@@ -2118,7 +2118,7 @@ test_that("a truncated margin is cut on the span, by recombination", {
   g <- suppressMessages(suppressWarnings(admixr2:::.admMaterialise(
     admStudies(a = admStudy(model = src, population = .pnd_pop(), n = 300L,
                             dose = 200, times = c(1, 4), strata_nodes = 7L,
-                            range = list(WT = c(55, 105), CRCL = c(60, 130),
+                            subgroup = list(WT = c(55, 105), CRCL = c(60, 130),
                                          ALB = c(31, 49)))),
     analysis_covs = c("WT", "CRCL", "ALB"), analysis_ui = ana)))
   # Far fewer than the 7^3 the product grid would give, and the weights are

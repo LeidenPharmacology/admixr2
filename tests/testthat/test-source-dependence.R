@@ -196,10 +196,15 @@ test_that("what cannot be decided is kept as declared, and says why", {
   expect_match(d$pairs$why, "only some of the parameters")
 })
 
-test_that("a range or dose rule keeps the correlation, as a fact about enrolment", {
+test_that("a subgroup or dose rule keeps the correlation, as a fact about who is in the source", {
   skip_if_not_installed("rxode2")
+  # a `range` selects nobody, so the rule applies to it as to any population
   d <- admixr2:::.admSourceDependence(
-    .sd_study(.sd_src_crcl(), range = list(CRCL = c(40, 140))), .sd_ana_v())
+    .sd_study(.sd_src_crcl(), range = list(CRCL = c(30, 190))), .sd_ana_v())
+  expect_identical(d$pairs$action, "dropped")
+  expect_equal(d$population[["latentR"]][1, 2], 0)
+  d <- admixr2:::.admSourceDependence(
+    .sd_study(.sd_src_crcl(), subgroup = list(CRCL = c(40, 140))), .sd_ana_v())
   expect_identical(d$pairs$action, "declared")
   expect_identical(d$population, .sd_pop())
   # reported as information: there is nothing for the user to change

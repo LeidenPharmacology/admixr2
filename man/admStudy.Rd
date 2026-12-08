@@ -20,6 +20,7 @@ admStudy(
   by = NULL,
   strata_nodes = NULL,
   range = NULL,
+  subgroup = NULL,
   label = NULL,
   v_denom = NULL,
   simulated = FALSE,
@@ -102,7 +103,7 @@ comparable at the same resolution; admixr2 records it per study and
 
 Where the nodes are cut on the span of the source and analysis models
 rather than the product grid, two error sources remain and neither is
-reduced by raising \code{strata_nodes}. A \code{range} puts the nodes on a fine
+reduced by raising \code{strata_nodes}. A \code{subgroup} puts the nodes on a fine
 cloud, which carries a quadrature error of its own, and the recombination
 that thins that cloud preserves a set of polynomial moments rather than
 the integrand the objective contains. \code{strata_nodes} refines the moment
@@ -112,19 +113,42 @@ recombination did not match by construction --- and keeps the product grid
 when it cannot. Untruncated margins reproduce the product objective to
 ~1e-08; a truncated one to ~3e-05.}
 
-\item{range}{Optional named list giving the covariate span the source
-ENROLLED, e.g. \code{range = list(WT = c(52, 118))}. The declared distribution
-is truncated to it, whether the source carries within-study information on
-that covariate (strata are then cut from the truncated margin) or not (the
-truncated margin is integrated over). Needed when that distribution is
-wider than the enrolment --- a \verb{mean +/- SD} transcribed from a baseline
-table has tails where nobody was --- and \emph{not} wanted when \code{population} is
-the patients themselves, since the margins are then fitted to exactly who
-was enrolled and truncating would score the paper against a sub-population
-of its own. An unnamed value is allowed only when the source itself carries
-within-study information on exactly one covariate --- which covariate an
-unnamed range belongs to is a question about the source, so the answer does
-not change with the model being fitted to it.}
+\item{range}{Optional named list giving the span of the patients that
+\code{population} describes, e.g. \code{range = list(WT = c(52, 118))} --- the
+minimum and maximum a baseline table prints beside its mean and SD. The
+covariate becomes bounded to it, whether the source carries a contrast
+along it (the nodes are then cut inside the range) or is integrated over
+it.
+
+A baseline table describes the patients who were enrolled, so a centre
+and spread it reports --- \code{mean} or \code{median} with \code{sd}, \code{cv} or \code{iqr} ---
+HOLD inside the range: admixr2 uses the distribution whose truncation to
+the range has them. Truncating the distribution fitted to them instead
+narrows it a second time: mean 75, SD 16 with the range 46--118 came out
+at mean 74.8, SD 14.6. Nobody is selected by a \code{range}, so the other
+covariates keep their declared distributions. If no distribution inside
+the range has the reported centre and spread, the study is refused; the
+numbers then describe more patients than the range holds, which is what
+\code{subgroup} is for. A covariate given by \code{meanlog}/\code{sdlog}, a \code{quantile}
+function or levels states the distribution itself and is bounded as it
+stands.
+
+Not wanted when \code{population} is the patients themselves, since the
+margins are then fitted to exactly who was enrolled. An unnamed value is
+allowed only when the source itself carries a contrast along exactly one
+covariate --- which covariate an unnamed range belongs to is a question
+about the source, so the answer does not change with the model being
+fitted to it.}
+
+\item{subgroup}{Optional named list saying that the source is only PART of
+the population \code{population} describes: the patients inside this span,
+e.g. \code{subgroup = list(CRCL = c(30, 60))} for a paper that reports one
+renal-function group against the baseline table of the whole trial. The
+declared distribution is truncated to the span as it stands, and the
+covariates correlated with it are conditioned on it --- patients with a
+low creatinine clearance are lighter too. The unnamed form follows the
+same rule as for \code{range}. A covariate takes a \code{range} or a \code{subgroup},
+not both.}
 
 \item{label}{Optional display name; otherwise taken from the argument name in
 \code{\link[=admStudies]{admStudies()}}.}
@@ -274,7 +298,7 @@ be decided: the covariate acts on a parameter the source's model does not
 have with a random effect, the source's model carries the dependence for
 some parameters only, or a model reads one of the covariates inside a
 branch. It is also left as declared, without a warning, when the source's
-\code{range} or dose rule conditions on one of the two covariates, because that
+\code{subgroup} or dose rule conditions on one of the two covariates, because that
 correlation says who was enrolled. Digitised sources are not affected: data
 hold the dependence.
 }

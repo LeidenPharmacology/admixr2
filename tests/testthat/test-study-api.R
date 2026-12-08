@@ -642,12 +642,12 @@ test_that("a `range` keyed by covariate names must be a list", {
   pop <- admPopulation(WT = c(mean = 70, sd = 15), CRCL = c(mean = 90, sd = 25))
   expect_error(suppressMessages(admixr2:::.admMaterialise(admStudies(
     s = admStudy(model = .sa_fitwt, population = pop, n = 100, dose = 200,
-                 times = c(1, 4), range = c(WT = 52, CRCL = 118))))),
+                 times = c(1, 4), subgroup = c(WT = 52, CRCL = 118))))),
     "is not a list")
   # `lo`/`hi` are not covariates, so the short form still stands.
   expect_silent(suppressMessages(admixr2:::.admMaterialise(admStudies(
     s = admStudy(model = .sa_fitwt, population = pop, n = 100, dose = 200,
-                 times = c(1, 4), range = c(lo = 52, hi = 118))))))
+                 times = c(1, 4), subgroup = c(lo = 52, hi = 118))))))
 })
 
 test_that("no enrolled-range warning for a DISCRETE conditional covariate", {
@@ -695,7 +695,7 @@ test_that("conditioning is not a user option any more", {
   # the source with information it never earned.
   sn <- admStudy(model = .sa_model, n = 100, dose = 200, times = c(1, 4),
                  population = pop, strata_nodes = 3L,
-                 range = list(WT = c(50, 100)), label = "s")
+                 subgroup = list(WT = c(50, 100)), label = "s")
   g <- admixr2:::.admMaterialise(admStudies(s = sn))
   expect_identical(length(g), 2L)          # the 2 SEX levels, and no WT nodes
 
@@ -711,7 +711,7 @@ test_that("conditioning is not a user option any more", {
   g2 <- admixr2:::.admMaterialise(admStudies(s = admStudy(
     model = .fit_wt, n = 100, dose = 200, times = c(1, 4),
     population = pop, strata_nodes = 3L,
-    range = list(WT = c(50, 100)), label = "s")))
+    subgroup = list(WT = c(50, 100)), label = "s")))
   expect_identical(length(g2), 3L * 2L)    # 3 WT nodes x 2 SEX levels
   # THE NODES ARE THE CALLER'S, on every stratum: copied only inside the
   # "something was conditional" branch, a null fit took the default 9 while the full
@@ -728,7 +728,7 @@ test_that("conditioning is not a user option any more", {
   sp <- admixr2:::.admMaterialise(admStudies(s = admStudy(
     model = .sa_model, n = 100, dose = 200, times = c(1, 4),
     population = pop2, strata_nodes = 1L,
-    range = list(CRCL = c(60, 120)), label = "s")))[[1L]]
+    subgroup = list(CRCL = c(60, 120)), label = "s")))[[1L]]
   cr <- sp$cov_dist[["CRCL"]]
   expect_gte(admixr2:::.admCovQuantile(cr, 0.001), 60)
   expect_lte(admixr2:::.admCovQuantile(cr, 0.999), 120)
@@ -737,13 +737,13 @@ test_that("conditioning is not a user option any more", {
   # and `.fit_wt` is conditional on two.
   expect_error(admixr2:::.admMaterialise(admStudies(s = admStudy(
     model = .fit_wt, n = 100, dose = 200, times = c(1, 4),
-    population = pop, range = c(50, 100), label = "s"))),
+    population = pop, subgroup = c(50, 100), label = "s"))),
     "does not say which covariate")
   # With exactly one it is accepted, and belongs to that covariate -- SEX here,
   # whose only two levels the range keeps.
   g3 <- suppressMessages(admixr2:::.admMaterialise(admStudies(s = admStudy(
     model = .sa_model, n = 100, dose = 200, times = c(1, 4),
-    population = pop, range = c(0, 1), label = "s"))))
+    population = pop, subgroup = c(0, 1), label = "s"))))
   expect_identical(length(g3), 2L)
 
   # WHICH COVARIATE AN UNNAMED `range` BELONGS TO IS A QUESTION ABOUT THE
@@ -753,7 +753,7 @@ test_that("conditioning is not a user option any more", {
   # nested pair this is all for.
   .one_cov <- admStudies(s = admStudy(
     model = .sa_model, n = 100, dose = 200, times = c(1, 4),
-    population = pop, range = c(0, 1), label = "s"))
+    population = pop, subgroup = c(0, 1), label = "s"))
   expect_identical(length(suppressMessages(
     admixr2:::.admMaterialise(.one_cov, analysis_covs = "SEX"))), 2L)
   # The null model reads no covariate: no nodes, and no error either.
@@ -765,7 +765,7 @@ test_that("conditioning is not a user option any more", {
   expect_error(suppressMessages(admixr2:::.admMaterialise(
     admStudies(s = admStudy(model = .fit_wt, n = 100, dose = 200,
                             times = c(1, 4), population = pop,
-                            range = c(50, 100), label = "s")),
+                            subgroup = c(50, 100), label = "s")),
     analysis_covs = "WT")),
     "does not say which covariate")
 
@@ -965,7 +965,7 @@ test_that("admStudy() validates the dose rule", {
                   dose = doseBands(SEX, 0.5, c(1, 2))), "CONTINUOUS")
   expect_error(st(population = pop, at = list(CRCL = 50), dose = .sa_bands),
                "`at` pins")
-  expect_error(st(population = pop, range = list(CRCL = c(75, 15)),
+  expect_error(st(population = pop, subgroup = list(CRCL = c(75, 15)),
                   dose = .sa_bands), "two increasing")
   # an open band on a QUANTILE-declared margin is accepted
   expect_s3_class(st(population = admPopulation(CRCL = list(quantile =
@@ -991,7 +991,7 @@ test_that("admStudy() validates a dose function at the nodes it will use", {
   expect_error(st(population = popn, dose = function(WT) 2 * WT),
                "the dose function gives -")
   # ... unless the enrolled range keeps it positive
-  expect_s3_class(st(population = popn, range = list(WT = c(40, 110)),
+  expect_s3_class(st(population = popn, subgroup = list(WT = c(40, 110)),
                      dose = function(WT) 2 * WT), "admStudy")
   expect_error(admStudy(E = 1:2, sd = 0.1, n = 10, times = 1:2,
                         dose = function(WT) 2 * WT), "digitised data cannot")
@@ -1021,7 +1021,7 @@ test_that("doseBands() cuts the bands inside an enrolled `range`, without a warn
                        cor = c(WT.CRCL = 0.6))
   s <- admStudy(model = .sa_noccr, population = pop, n = 100,
                 times = c(1, 2, 4), dose = .sa_bands,
-                range = list(CRCL = c(15, 75)), strata_nodes = 4L)
+                subgroup = list(CRCL = c(15, 75)), strata_nodes = 4L)
   m <- expect_no_warning(admixr2:::.admMaterialise(admixr2::admStudies(s = s)))
   b1 <- grep("_CRCLb1", names(m), value = TRUE)
   b2 <- grep("_CRCLb2", names(m), value = TRUE)
@@ -1142,7 +1142,7 @@ test_that("a dose function with a `range` on its covariate materialises", {
   # in .admCovTruncSpec ("need at least two non-NA values to interpolate")
   s <- admStudy(model = .sa_fitwt, population = admPopulation(WT = c(mean = 75, sd = 16)),
                 n = 90, times = c(1, 2, 4), strata_nodes = 5L,
-                range = list(WT = c(50, 110)), dose = function(WT) 2 * WT)
+                subgroup = list(WT = c(50, 110)), dose = function(WT) 2 * WT)
   m <- admixr2:::.admMaterialise(admixr2::admStudies(s = s))
   w <- vapply(m, function(x) x$cov$WT, 0)
   expect_true(all(w >= 50 & w <= 110))
@@ -1215,7 +1215,7 @@ test_that("review fixes: unnamed range, et rows, data.frame dose, doseBands name
                                          dist = "normal"))
   st <- function(...) admStudy(model = .sa_fitwt, n = 10, times = 1:2, ...)
   # an unnamed range bounds the one dosing covariate, as it does at materialise
-  expect_s3_class(st(population = popn, range = c(40, 110),
+  expect_s3_class(st(population = popn, subgroup = c(40, 110),
                      dose = function(WT) 2 * WT), "admStudy")
   # a reset / other-type row has amt = NA and is not a dose
   ev <- admixr2:::.admDoseEvAt(function(WT)
@@ -1230,7 +1230,7 @@ test_that("review fixes: unnamed range, et rows, data.frame dose, doseBands name
   expect_identical(doseBands(cv, 30, c(100, 200))$covariate, "CRCL")
   expect_identical(doseBands(CRCL, 30, c(100, 200))$covariate, "CRCL")
   # datagen() refuses a control it would otherwise drop
-  expect_error(datagen(admStudies(st(population = popn, range = c(40, 110),
+  expect_error(datagen(admStudies(st(population = popn, subgroup = c(40, 110),
                  dose = 100)), control = datagenControl()), "`control` is not")
 })
 
@@ -1392,7 +1392,7 @@ test_that("a band's dose is checked at its nodes when the study is written", {
   expect_error(st(population = popn,
                   dose = doseBands(CRCL, 30, c(5, 10), per = WT)),
                "in band .*at WT = -")
-  expect_s3_class(st(population = popn, range = list(WT = c(40, 110)),
+  expect_s3_class(st(population = popn, subgroup = list(WT = c(40, 110)),
                      dose = doseBands(CRCL, 30, c(5, 10), per = WT)), "admStudy")
   # a band's function may return a whole et() table
   expect_s3_class(st(population = .sa_popwc,
@@ -1411,7 +1411,7 @@ test_that("a dose function with a range on a correlated covariate conditions on 
   # never felt the range: E[WT] came out at the population 75 against 67.6
   s <- admStudy(model = .sa_noccr, population = .sa_popwc, n = 100,
                 times = c(1, 2, 4), strata_nodes = 5L,
-                range = list(CRCL = c(15, 40)),
+                subgroup = list(CRCL = c(15, 40)),
                 dose = function(WT, CRCL) 2 * WT + CRCL)
   m <- admixr2:::.admMaterialise(admStudies(s = s))
   nn <- vapply(m, function(x) x$n, 0)
@@ -1647,7 +1647,7 @@ test_that("two ranged dosing covariates are conditioned on the whole rectangle",
   # the usual case: per = WT with an enrolled WT range, through a study
   skip_if_not_installed("rxode2")
   s <- admStudy(model = .sa_noccr, population = .sa_popwc, n = 60,
-                times = c(1, 4, 12), range = list(WT = c(40, 110)), strata_nodes = 5L,
+                times = c(1, 4, 12), subgroup = list(WT = c(40, 110)), strata_nodes = 5L,
                 dose = doseBands(CRCL, breaks = 30, amt = c(5, 10), per = WT))
   m  <- admixr2:::.admMaterialise(admStudies(s = s))
   nn <- vapply(m, function(x) x$n, 0); wt <- vapply(m, function(x) x$cov$WT, 0)
@@ -1688,7 +1688,7 @@ test_that("plain stratify conditions on a correlated covariate's range", {
             v <- exp(tv); cp <- linCmt(); cp ~ add(add.err) })
   }
   s <- admStudy(model = mod, n = 100, times = c(1, 4, 12), population = .sa_popwc,
-                range = list(CRCL = c(15, 40)), dose = 100, strata_nodes = 5L)
+                subgroup = list(CRCL = c(15, 40)), dose = 100, strata_nodes = 5L)
   m  <- suppressWarnings(admixr2:::.admMaterialise(admStudies(s = s)))
   nn <- vapply(m, function(x) x$n, 0)
   X  <- covDraw(admixr2:::.admCovDistCanon(.sa_popwc), n = 400000L)
@@ -1709,7 +1709,7 @@ test_that("bands split n over two correlated enrolled ranges", {
   X <- covDraw(admixr2:::.admCovDistCanon(pop3), n = 400000L)
   sel <- X[, "WT"] >= 40 & X[, "WT"] <= 70 & X[, "AGE"] >= 60
   s <- admStudy(model = .sa_noccr, population = pop3, n = 100, times = c(1, 4),
-                range = list(WT = c(40, 70), AGE = c(60, 120)), strata_nodes = 3L,
+                subgroup = list(WT = c(40, 70), AGE = c(60, 120)), strata_nodes = 3L,
                 dose = doseBands(CRCL, 30, c(250, 500)))
   m  <- suppressWarnings(admixr2:::.admMaterialise(admStudies(s = s)))
   nn <- vapply(m, function(x) x$n, 0)
@@ -1786,7 +1786,7 @@ test_that("bands split n over a correlated covariate's enrolled range", {
   for (dose in list(doseBands(CRCL, 30, c(250, 500)),
                     doseBands(CRCL, 30, c(5, 10), per = WT))) {
     s <- admStudy(model = .sa_noccr, population = .sa_popwc, n = 100,
-                  times = c(1, 4), range = list(WT = c(40, 70)), strata_nodes = 3L,
+                  times = c(1, 4), subgroup = list(WT = c(40, 70)), strata_nodes = 3L,
                   dose = dose)
     m  <- admixr2:::.admMaterialise(admStudies(s = s))
     nn <- vapply(m, function(x) x$n, 0)
