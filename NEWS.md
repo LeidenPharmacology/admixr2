@@ -42,7 +42,8 @@
   SD 16 with the range 46-118 came out at SD 14.6 before. A source that is only
   part of the declared population takes `subgroup = `, which truncates and
   conditions exactly as `range` did. A `range` whose reported spread cannot
-  occur inside it is refused, and names `subgroup`.
+  occur inside it is refused, and names `subgroup`. A digitised study can
+  take a `range` too: it bounds the population the study is integrated over.
 * **A dose function of correlated covariates with a `range` now conditions the
   others on it**: weight nodes averaged 75 kg instead of 67.6 kg for CrCl 15–40.
 * **Stratifying on correlated covariates with a `range` now conditions on it too**,

@@ -1574,8 +1574,10 @@
         warning("admixr2: conditioning on ", paste(sQuote(.no_rng), collapse = ", "),
                 " over the FULL declared distribution, because no range was ",
                 "given for ", if (length(.no_rng) == 1L) "it" else "them",
-                ". Supply the reported span: `range = list(", .no_rng[1L],
-                " = c(min, max))` in admStudy(), or `cov_range` here.",
+                ". Bound it with `cov_range = list(", .no_rng[1L],
+                " = c(min, max))`, which truncates the margin as it stands, as ",
+                "`subgroup` does in admStudy(); `range` there keeps a reported ",
+                "mean and SD instead.",
                 call. = FALSE)
       return(.seq)
     }
@@ -1599,8 +1601,10 @@
             ". The source is then credited with evidence at covariate values ",
             "it may never have enrolled -- the overstatement is ",
             "var(declared)/var(enrolled), which is 3.4x for a source spanning ",
-            "+/-1 SD. Supply the reported span: `range = list(",
-            .no_rng[1L], " = c(min, max))` in admStudy(), or `cov_range` here.",
+            "+/-1 SD. Bound it with `cov_range = list(",
+            .no_rng[1L], " = c(min, max))`, which truncates the margin as it stands, ",
+            "as `subgroup` does in admStudy(); `range` there keeps a reported ",
+            "mean and SD instead.",
             call. = FALSE)
 
   d  <- length(nms)
@@ -1932,6 +1936,9 @@
 #' @param cov_range Optional named list giving the range each stratified
 #'   covariate was actually ENROLLED over, e.g. `list(WT = c(52, 118))` —
 #'   publications routinely report a min-max or a median with an IQR.
+#'   The margin is truncated as it stands and the correlated covariates are
+#'   conditioned on the span, which is what `subgroup` does in [admStudy()];
+#'   `range` there instead keeps a reported mean and SD inside the span.
 #'
 #'   Without it the strata are cut over the whole declared distribution, and a
 #'   source is credited with evidence at covariate values it never sampled. The

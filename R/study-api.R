@@ -590,13 +590,13 @@ admStudy <- function(model = NULL, est = NULL,
     bad("digitised data cannot be expanded with `by`: one reported mean/spread ",
         "profile contains no separate subgroup profiles. Create one ",
         "admStudy(..., at = ...) per reported subgroup instead.")
-  if (!has_model && (!is.null(range) || !is.null(subgroup) ||
-                     !is.null(strata_nodes)))
+  # (`range` is not among them: it bounds the population a digitised study is
+  # integrated over, and needs no model.)
+  if (!has_model && (!is.null(subgroup) || !is.null(strata_nodes)))
     bad("digitised data cannot take ",
-        paste(sQuote(c("range", "subgroup", "strata_nodes")[
-          c(!is.null(range), !is.null(subgroup), !is.null(strata_nodes))]),
-          collapse = " or "),
-        ": they bear only on the strata a published model is cut into, and ",
+        paste(sQuote(c("subgroup", "strata_nodes")[
+          c(!is.null(subgroup), !is.null(strata_nodes))]), collapse = " or "),
+        ": both bear only on the strata a published model is cut into, and ",
         "there is no model here to condition.")
   # A cohort data frame supplies its own sample size.
   if (is.data.frame(population) && is.null(n)) n <- nrow(population)
@@ -772,11 +772,17 @@ admStudy <- function(model = NULL, est = NULL,
   # contrast along exactly one covariate. Checked here so a mistyped one fails
   # while the study is written; the short form that cannot be resolved yet is
   # refused at the fit, which is where it always was.
-  .subgroup <- if (is.null(subgroup) || is.null(population)) NULL else tryCatch(
+  if (!is.null(subgroup) && is.null(population))
+    bad("`subgroup` is a part of the population `population` describes, and ",
+        "there is no `population`.")
+  .subgroup <- if (is.null(subgroup)) NULL else tryCatch(
     .admStudySpan(subgroup,
                   .admStudyBandNames(list(ui = ui, population = population, by = by)),
                   .admCovSpecNames(population), nm, "subgroup"),
-    error = function(e) NULL)
+    # only WHICH covariate the short form belongs to waits for the fit
+    error = function(e)
+      if (grepl("does not say which", conditionMessage(e), fixed = TRUE)) NULL
+      else stop(e))
   if (!is.null(.subgroup))
     .subgroup <- .admStudySpanCheck(.subgroup, .admCovSpecNames(population), nm,
                                     "subgroup")
@@ -793,11 +799,12 @@ admStudy <- function(model = NULL, est = NULL,
           "`subgroup`. `range` is the span of the patients `population` ",
           "describes; `subgroup` says this source is only part of them. Give ",
           "the one that is true.")
-    # for print(): the covariates whose reported numbers the range kept
+    # for print(): the covariates whose reported numbers the range keeps --
+    # asked the way .admCovEnrol() asks, so the two cannot disagree
     .cdn <- .admCovDistCanon(population)
-    .kept <- .reported[Filter(function(cv)
-      !is.null(.cdn[[cv]][["meanlog"]]) || !is.null(.cdn[[cv]][["mu"]]),
-      intersect(names(.enrolled), names(.reported)))]
+    .kept <- Filter(Negate(is.null), stats::setNames(lapply(names(.enrolled),
+      function(cv) .admReportedFor(.reported, cv, .admCovParent(.cdn[[cv]]))),
+      names(.enrolled)))
     population <- .admCovEnrol(population, .enrolled, nm, reported = .reported)
     .enrolled <- lapply(.enrolled, function(r) sort(as.numeric(unlist(r))))
   }
@@ -1014,16 +1021,14 @@ print.admStudy <- function(x, ...) {
         if (!is.null(.w))
           paste0("; its reported ", .w[["centre"]], " and ", .w[["spread"]],
                  " hold inside this range"),
-        "
-", sep = "")
+        "\n", sep = "")
   }
   .sg <- tryCatch(.admStudySpan(x[["subgroup"]], .bn,
                                 .admCovSpecNames(x$population), nm, "subgroup"),
                   error = function(e) NULL)
   for (.cv in names(.sg))
     cat(sprintf("  subgroup  %s %s", .cv, .span(.sg[[.cv]])),
-        "; the part of the declared population inside it
-", sep = "")
+        "; the part of the declared population inside it\n", sep = "")
   if (!is.null(x$at)) cat("  pinned at ",
     paste(sprintf("%s = %s", names(x$at), unlist(x$at)), collapse = ", "), "\n")
   if (!is.null(x$by))       cat("  reported by", x$by, "-> one study per level\n")
@@ -1331,11 +1336,11 @@ print() a single study to check its transcription.
     # A study written before `range` was applied at construction still
     # carries the span with an unbounded population; bound it now. One built
     # since has `.enrolled` margins already and is left as it is.
-    if (!is.null(s[["range"]]) && !is.null(s[["population"]]))
-      s[["population"]] <- .admCovEnrol(
-        s[["population"]],
-        .admStudySpan(s[["range"]], .admStudyBandNames(s),
-                      .admCovSpecNames(s[["population"]]), nm, "range"), nm)
+    if (!is.null(s[["range"]]) && !is.null(s[["population"]])) {
+      s[["range"]] <- .admStudySpan(s[["range"]], .admStudyBandNames(s),
+                                    .admCovSpecNames(s[["population"]]), nm, "range")
+      s[["population"]] <- .admCovEnrol(s[["population"]], s[["range"]], nm)
+    }
     # The dependence this source's model carries, decided before anything reads
     # the population: every expansion below conditions on it.
     .dep <- .admSourceDependence(s, analysis_ui)

@@ -240,7 +240,22 @@
   bad <- function(...) stop("admixr2: study '", nm, "': ", ..., call. = FALSE)
   cd  <- .admCovDistCanon(cov_dist)
   rng <- .admStudySpanCheck(rng, .admCovSpecNames(cd), nm, "range")
+  # A margin bounded already stays as it is -- but only to the SAME span. A
+  # different one cannot be honoured from here: what the table reported went
+  # into the first.
+  for (cv in intersect(names(rng), .admCovEnrolled(cd))) {
+    was <- cd[[cv]][[".enrolled"]]
+    if (!isTRUE(all.equal(as.numeric(was), rng[[cv]])))
+      bad("`population` already bounds ", sQuote(cv), " to the range c(",
+          signif(was[1L], 4), ", ", signif(was[2L], 4), "), from the study it ",
+          "was taken from. Build the population again to give it another.")
+  }
   rng <- rng[setdiff(names(rng), .admCovEnrolled(cd))]
+  # levels already inside their range need nothing either
+  rng <- rng[!vapply(names(rng), function(cv) {
+    v <- cd[[cv]][["values"]]
+    !is.null(v) && all(as.numeric(v) >= rng[[cv]][1L] & as.numeric(v) <= rng[[cv]][2L])
+  }, logical(1))]
   if (!length(rng)) return(cov_dist)
   if (is.function(cd[["joint"]]) && !isTRUE(cd[["jointOwn"]]))
     bad("a `range` cannot be applied to a `population` that supplies its own ",
@@ -249,10 +264,14 @@
     sp <- cd[[cv]]; r <- rng[[cv]]
     if (!is.null(sp[["values"]])) {            # levels: keep those inside
       cd[[cv]] <- tryCatch(.admCovTruncSpec(sp, r, cv),
-                           error = function(e) bad(sub("^admixr2: ", "", conditionMessage(e))))
+                           error = function(e) bad("`range` for ", sQuote(cv), " excludes every level it declares."))
       next
     }
     par  <- .admCovParent(sp)
+    if (identical(par$fam, "lnorm") && r[2L] <= 0)
+      bad("`range` c(", signif(r[1L], 4), ", ", signif(r[2L], 4), ") for ",
+          sQuote(cv), " lies at or below zero, where a lognormal covariate has ",
+          "no values.")
     what <- .admReportedFor(reported, cv, par)
     if (!is.null(what)) {
       f <- .admCovRematch(par$fam, par$m, par$s, r, what)

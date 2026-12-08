@@ -434,3 +434,78 @@ test_that("a study written before `range` bounded the population is bounded at t
   expect_equal(got[["mean"]], 75, tolerance = 1e-3)
   expect_equal(got[["sd"]],   16, tolerance = 2e-3)
 })
+
+test_that("a population bounded to one range is not silently reused for another", {
+  skip_if_not_installed("rxode2")
+  s1 <- .rr_study(.rr_fitwt, admPopulation(WT = c(mean = 75, sd = 16)),
+                  range = list(WT = c(46, 118)))
+  # the same span again is the same study
+  s2 <- .rr_study(.rr_fitwt, s1$population, range = list(WT = c(46, 118)))
+  expect_identical(s2$population, s1$population)
+  expect_error(.rr_study(.rr_fitwt, s1$population, range = list(WT = c(60, 90))),
+               "already bounds .WT. to the range c.46, 118.")
+})
+
+test_that("print() claims a reported mean and SD only where they were kept", {
+  skip_if_not_installed("rxode2")
+  p <- admPopulation(WT = c(mean = 75, sd = 16))
+  p$WT <- list(meanlog = log(70), sdlog = 0.3)
+  o <- paste(utils::capture.output(print(
+    .rr_study(.rr_fitwt, p, range = list(WT = c(46, 118))))), collapse = "\n")
+  expect_match(o, "enrolled +WT 46 - 118\n")
+  expect_no_match(o, "hold inside")
+})
+
+test_that("ranges that describe no patients are refused in the user's terms", {
+  skip_if_not_installed("rxode2")
+  pop <- admPopulation(WT = c(mean = 75, sd = 16), SEX = c(male = 0.5))
+  expect_error(.rr_study(.rr_fitwt, pop, range = list(SEX = c(2, 3))),
+               "`range` for .SEX. excludes every level")
+  expect_error(.rr_study(.rr_fitwt, pop, range = list(WT = c(-10, -5))),
+               "lies at or below zero")
+  # levels inside their range leave the population as it was
+  expect_identical(.rr_study(.rr_fitwt, pop, range = list(SEX = c(0, 1)))$population,
+                   .rr_study(.rr_fitwt, pop)$population)
+})
+
+test_that("`subgroup` needs a population and a readable form when the study is written", {
+  skip_if_not_installed("rxode2")
+  expect_error(admStudy(model = .rr_fitwt, n = 100, dose = 200, times = c(1, 4),
+                        subgroup = list(WT = c(50, 90))),
+               "there is no `population`")
+  expect_error(.rr_study(.rr_fit, .rr_pop2(), subgroup = c(WT = 52, CRCL = 118)),
+               "`subgroup` names covariate.s. .* but is not a list")
+})
+
+test_that("a digitised study takes a `range`: it bounds the population it is integrated over", {
+  s <- admStudy(E = c(3, 2, 1), sd = c(1, 1, 1), n = 40, dose = 200,
+                times = c(1, 4, 12), label = "d",
+                population = admPopulation(WT = c(mean = 75, sd = 16)),
+                range = list(WT = c(46, 118)))
+  m <- .rr_margin(s$population, "WT")
+  expect_gte(m[["lo"]], 46); expect_lte(m[["hi"]], 118)
+  expect_equal(m[["mean"]], 75, tolerance = 1e-4)
+  expect_equal(m[["sd"]],   16, tolerance = 1e-3)
+  g <- admixr2:::.admMaterialise(admStudies(d = s))
+  expect_identical(g$d[["cov_dist"]], s$population)
+  # a subgroup still needs a model to cut
+  expect_error(admStudy(E = c(3, 2, 1), sd = c(1, 1, 1), n = 40, dose = 200,
+                        times = c(1, 4, 12),
+                        population = admPopulation(WT = c(mean = 75, sd = 16)),
+                        subgroup = list(WT = c(46, 118))),
+               "digitised data cannot take .subgroup.")
+})
+
+test_that("an old study with a short-form range and dose bands still materialises", {
+  skip_on_cran()
+  skip_if_not_installed("rxode2")
+  s <- .rr_study(.rr_fitwt, admPopulation(WT = c(mean = 75, sd = 16)),
+                 range = c(46, 118),
+                 dose = doseBands(WT, breaks = 70, amt = c(100, 200)))
+  s$population <- admPopulation(WT = c(mean = 75, sd = 16))   # unbounded, as saved
+  s$range <- c(46, 118)                                        # and unresolved
+  m <- suppressWarnings(suppressMessages(admixr2:::.admMaterialise(admStudies(a = s))))
+  expect_equal(sum(vapply(m, `[[`, 1, "n")), 100, tolerance = 1e-6)
+  x <- vapply(m, function(k) k[["cov"]][["WT"]], 1)
+  expect_true(all(x > 46 & x < 118))
+})
